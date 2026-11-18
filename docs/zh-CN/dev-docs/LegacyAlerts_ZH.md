@@ -1,6 +1,6 @@
 # BigCityLegacy.Api.LegacyAlerts
 
-BigCityLegacy 1.4.2 客户端 API，用于在 MadOut2 9.4 中显示 LegacyUIFramework 对话框和提示。添加对 `BigCityLegacy.dll` 的引用，并声明对 `com.bigcitylegacy.baseplugin` 1.4.2 或更高版本的 BepInEx 依赖。类型位于 `BigCityLegacy.Api` 命名空间。
+BigCityLegacy 客户端 API，用于在 MadOut2 中显示 LegacyUIFramework 对话框和提示。
 
 ## 公开签名
 
@@ -31,7 +31,7 @@ namespace BigCityLegacy.Api
 | `Large` | 带 ScrollView 的可拖动窗口，适合规则和长文本。 |
 | `Hint` | 屏幕顶部的 HintBoxAlt，持续时间以秒计。BCL 使用 `ScaleMultiplier = 1.5f`；新 hint 替换当前 hint。 |
 
-所有类型（包括 Hint）均使用 `LegacyUIInputBlockMode.Window`，只在窗口范围内屏蔽输入。显示期间启用鼠标；最后一个 Alert/Dialog 关闭后，如果之前隐藏鼠标，则在兼顾其他原生菜单的情况下恢复隐藏状态。对话框使用 LegacyUIFramework 动画；HintBoxAlt 还可通过 BCL 的视觉设置使用背景和 backdrop blur。LegacyAlerts 的公开方法不提供逐条消息的样式参数。
+`Small` 和 `Large` 使用 `LegacyUIInputBlockMode.Window`，只在窗口范围内屏蔽输入。显示期间启用鼠标，最后一个交互式 Alert/Dialog 关闭后，在兼顾其他原生菜单的情况下恢复先前状态。`Hint` 使用 `LegacyUIInputBlockMode.None`，是非交互式后台通知，不显示鼠标、不影响玩家操作，也不计入模态状态。对话框使用 LegacyUIFramework 动画；HintBoxAlt 还可通过 BCL 的视觉设置使用背景和 backdrop blur。LegacyAlerts 的公开方法不提供逐条消息的样式参数。
 
 ## 插件示例
 
@@ -73,4 +73,4 @@ public sealed class NotificationExample : BaseUnityPlugin
 
 本地调用不发送网络消息，也不读取 Alerts.toml。服务器模板、变量、`alert` 命令及 welcome 参见[服务器文档](../user-docs/server_ZH.md)。Welcome 的 `updatedAt` 和“不再显示”仅适用于服务器 welcome，不属于公开本地 API 调用。
 
-源文件：[LegacyAlerts.cs](../../../src/BigCityLegacy/API/LegacyAlerts.cs)。[开发者文档](README.md)。
+[开发者文档](README.md)。

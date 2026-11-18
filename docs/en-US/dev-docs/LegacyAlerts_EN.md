@@ -1,6 +1,6 @@
 # BigCityLegacy.Api.LegacyAlerts
 
-BigCityLegacy 1.4.2 client API for LegacyUIFramework dialogs and notifications in MadOut2 9.4. Reference `BigCityLegacy.dll` and declare a BepInEx dependency on `com.bigcitylegacy.baseplugin` version 1.4.2 or newer. The types are in the `BigCityLegacy.Api` namespace.
+BigCityLegacy 1.4.2 client API for LegacyUIFramework dialogs and notifications.
 
 ## Public signatures
 
@@ -31,7 +31,7 @@ namespace BigCityLegacy.Api
 | `Large` | Draggable window with a ScrollView, suitable for rules and long text. |
 | `Hint` | HintBoxAlt at the top of the screen, timed in seconds. BCL uses `ScaleMultiplier = 1.5f`. A new hint replaces the previous one. |
 
-All types, including Hint, use `LegacyUIInputBlockMode.Window`: input is blocked only within the window. The cursor is shown, then its previous hidden state is restored after the last Alert/Dialog closes, while respecting other native menus. Dialogs use LegacyUIFramework animations; HintBoxAlt also supports backgrounds and backdrop blur through BCL's visual settings. The public LegacyAlerts methods do not expose per-message style options.
+`Small` and `Large` use `LegacyUIInputBlockMode.Window`: input is blocked only within the window. The cursor is shown, then its previous state is restored after the last interactive Alert/Dialog closes, while respecting other native menus. `Hint` uses `LegacyUIInputBlockMode.None`: it is a noninteractive background notification that does not enable the cursor, block player controls or contribute to modal state. Dialogs use LegacyUIFramework animations; HintBoxAlt also supports backgrounds and backdrop blur through BCL's visual settings. The public LegacyAlerts methods do not expose per-message style options.
 
 ## Plugin example
 
@@ -73,4 +73,4 @@ Calls may come from worker threads: the API validates and enqueues messages unde
 
 A local call does not send a network message or read Alerts.toml. Server templates, variables, the `alert` command and welcome are covered in the [server documentation](../user-docs/server_EN.md). Welcome's `updatedAt` and “Don't show again” apply to server welcome messages, not to public local API calls.
 
-Source: [LegacyAlerts.cs](../../../src/BigCityLegacy/API/LegacyAlerts.cs). [Developer documentation](README.md).
+[Developer documentation](README.md).
