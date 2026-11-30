@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -59,8 +59,12 @@ internal static class LegacyPluginNetwork
     {
         if (!NetworkServer.active || !connect || connect.conn == null) return true;
         try { LegacyConnectionStamp.Capture(connect, ref xml); }
-        catch { Debug.LogWarning("[Server] Invalid connection metadata; connection rejected."); LegacyServerAdminService.Disconnect(connect,true); return false; }
-        if (!LegacyAdmissionConfig.Enabled) return !LegacyServerAdminService.TryRejectBannedConnection(connect, guid, nickname);
+        catch { LegacyPlayersLog.Record(connect, guid, nickname, null, null, "invalidMetadata"); Debug.LogWarning("[Server] Invalid connection metadata; connection rejected."); LegacyServerAdminService.Disconnect(connect,true); return false; }
+        if (!LegacyAdmissionConfig.Enabled)
+        {
+            LegacyPlayersLog.RecordWithoutPolicy(connect, guid, nickname, xml);
+            return !LegacyServerAdminService.TryRejectBannedConnection(connect, guid, nickname);
+        }
         Peer previous;
         if (peers.TryGetValue(connect.conn, out previous) && (previous.Closing || previous.Accepted)) return false;
         var peer = new Peer { Connect = connect }; peers[connect.conn] = peer;
@@ -68,6 +72,7 @@ internal static class LegacyPluginNetwork
         try { peer.Plugins = LegacyPluginManifest.Extract(ref xml, out advertised, out peer.BclVersion); }
         catch (Exception ex) { invalid = ex.Message; }
         peer.Capable = advertised;
+        LegacyPlayersLog.Record(connect, guid, nickname, peer.Plugins, peer.BclVersion, invalid != null ? "invalid" : advertised ? "reported" : "notReported");
         if (LegacyServerAdminService.TryRejectBannedConnection(connect, guid, nickname)) return false;
         var variables = Context(connect, nickname); variables["reason"] = invalid ?? "";
         if (invalid != null)

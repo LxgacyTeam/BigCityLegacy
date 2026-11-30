@@ -27,6 +27,7 @@ internal static class LegacyPatchManager
     private static void PatchFullMode()
     {
         PatchClass(typeof(GeneralPatches));
+        PatchClass(typeof(MenuHotkeyPatches));
         PatchClass(typeof(OnlineProtocolPatches));
         PatchClass(typeof(PluginAdmissionPatches));
         PatchClass(typeof(ServerPolishPatches));
@@ -61,6 +62,7 @@ internal static class LegacyPatchManager
         PatchClass(typeof(ShadowFixPatches));
         PatchClass(typeof(RemoteLookPatches));
         PatchClass(typeof(SettingsMenuPatches));
+        PatchClass(typeof(PluginManagerMenuActivationPatch));
         PatchClass(typeof(SuppressReporterGesturePatch));
         PatchClass(typeof(KillChatPatches));
         PatchClass(typeof(CsPatches));

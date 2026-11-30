@@ -1,4 +1,4 @@
-# Документация разработчика
+﻿# Документация разработчика
 
 Вся документация по разработке BCL и дополнительных плагинов хранится в `docs/<язык>/dev-docs`. В `user-docs` находятся инструкции для игроков и администраторов; страницы за пределами dev-docs содержат только ссылки на материалы для разработчиков. При добавлении API-документа обновляйте этот указатель и соответствующие переводы.
 
@@ -11,3 +11,5 @@
 - [LegacyPatchManager](LegacyPatchManager_RU.md)
 - [LegacySettingsMenuHelper](LegacySettingsMenuHelper_RU.md)
 - [LegacyUIFramework](../../../libs/LegacyUIFramework/docs/README_RU.md)
+
+- [Менеджер плагинов и Markdown API](PluginManager_RU.md)

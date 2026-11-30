@@ -1,4 +1,4 @@
-# BigCityLegacy server configuration. CLI arguments override these values.
+﻿# BigCityLegacy server configuration. CLI arguments override these values.
 # Keys match launch options without the leading '-'.
 
 [server]
@@ -46,4 +46,6 @@ noUpdCheck = false
 logsDir = ''
 noLogging = false
 chatLogging = false
+playersLogging = false
+playersLogPlugins = false
 logLevel = "Log"

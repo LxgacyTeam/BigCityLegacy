@@ -3,7 +3,6 @@
 internal static class LegacyCustomSettings
 {
     private const string F6SpawnModeKey = "BigCityLegacy.F6_SpawnMode";
-    private const string PointToolToggle = "BigCityLegacy.PointToolToggle";
 
     internal static void Register()
     {
@@ -42,22 +41,6 @@ internal static class LegacyCustomSettings
                     new LegacyLocalizedText("In phone", "Из телефона"),
                     new LegacyLocalizedText("In garage", "Из гаража"),
                 }));
-
-        if (!PlayerPrefs.HasKey(PointToolToggle))
-        {
-            PlayerPrefs.SetInt(PointToolToggle, 0);
-            PlayerPrefs.Save();
-        }
-
-        LegacySettingsMenuHelper.RegisterToggle(
-            id: "user.PointToolToggle",
-            group: "User",
-            position: new Vector2(0f, -400f),
-            label: new LegacyLocalizedText("Point Tool v2", "Point Tool v2"),
-            binding: LegacyBoolSettingBinding.PlayerPrefs(
-                key: PointToolToggle,
-                defaultValue: false,
-                onChanged: value => LegacyPointTool.InitIfNeeded()));
 
         LegacySettingsMenuHelper.RegisterToggle(
             id: "user.remote_head_look",
@@ -107,12 +90,17 @@ internal static class LegacyCustomSettings
         profile.UseAnchoredPosition = false;
         profile.OnCreated = PlaceProfileUnderWeatherLock;
 
-        LegacySettingsMenuHelper.RegisterButton(
+        LegacySettingsMenuItem about = LegacySettingsMenuHelper.RegisterButton(
             id: "user.about",
             group: "User",
             position: new Vector2(0f, -520f),
             label: new LegacyLocalizedText("About BigCityLegacy", "О BigCityLegacy"),
             action: LegacyAboutWindow.Show);
+
+        about.OnCreated = PluginManagerMenuButtons.BindAbout;
+        LegacySettingsMenuItem manager = LegacySettingsMenuHelper.RegisterButton(id: "user.plugin_manager", group: "User", position: new Vector2(0f,-565f),
+            label: new LegacyLocalizedText("Plugin Manager", "Менеджер плагинов"), action: LegacyPluginManager.ShowFromSettings);
+        manager.OnCreated = PluginManagerMenuButtons.BindSetting;
 
         // Use HideStockItem ONLY AFTER registering custom elements.
         LegacySettingsMenuHelper.HideStockItem("User", "Restore Purchases");

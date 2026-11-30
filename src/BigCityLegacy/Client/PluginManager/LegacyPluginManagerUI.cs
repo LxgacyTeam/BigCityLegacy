@@ -1,0 +1,559 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using BigCityLegacy.Api;
+using BigCityLegacy.UI;
+using UnityEngine;
+
+internal sealed partial class LegacyPluginManager
+{
+    LegacyUIWindow settingsWindow;
+    readonly LegacyUIScrollView settingsScroll = new LegacyUIScrollView(new Rect());
+    bool sidebar = true, fromMainMenu;
+    readonly LegacyUITooltip tips = new LegacyUITooltip();
+    readonly List<GameObject> hiddenMenu = new List<GameObject>();
+    readonly Dictionary<string, Transfer> transfers = new Dictionary<string, Transfer>();
+    sealed class Transfer
+    {
+        internal long Bytes, Total;
+        internal double Started;
+    }
+
+    internal static Texture2D Icon(string name) => PluginManagerIcons.Get(name);
+    bool IB(Rect rect, string icon, string text = null, GUIStyle style = null, bool selectedButton = false)
+    {
+        string hint = text ?? (icon == "disable-force" ? L("Force disable: move to disabled folder", "Отключить принудительно: переместить в disabled") : icon == "show-in-folder" ? L("Show in folder", "Показать в папке") : icon == "show-page" ? L("Website", "Вебсайт") : icon == "refresh" ? L("Refresh database", "Обновить базу") : icon == "settings" ? L("Settings", "Настройки") : icon.StartsWith("right-panel") ? L("Toggle sidebar", "Открыть / закрыть боковую панель") : icon == "disable" ? L("Disable", "Отключить") : icon == "enable" ? L("Enable", "Включить") : icon);
+        using (tips.Zone(rect, hint))
+            return LegacyUI.IconButton(rect, Icon(icon), text, !string.IsNullOrEmpty(text), selectedButton, style);
+    }
+
+    void CreateSettingsWindow()
+    {
+        settingsWindow = new LegacyUIWindow(L("Plugin Manager settings", "Настройки менеджера плагинов"), new Rect(100, 80, 730, 640), new LegacyUIWindowOptions { BackdropBlur = true, Draggable = true, ShowCloseButton = true, ClampToScreen = true });
+        settingsWindow.Visible = false;
+    }
+
+    void HideNativeMenu()
+    {
+        hiddenMenu.Clear();
+        var root = PluginManagerMenuButtons.FindRoot();
+        if (!root)
+            return;
+        string[] paths = fromMainMenu ? new[]
+        {
+            "top",
+            "main_menu"
+        }
+
+        : new[]
+        {
+            "Back ground BLUR",
+            "top",
+            "Setting"
+        };
+        foreach (string path in paths)
+        {
+            var t = root.Find(path);
+            if (t && t.gameObject.activeSelf)
+            {
+                hiddenMenu.Add(t.gameObject);
+                t.gameObject.SetActive(false);
+            }
+        }
+    }
+
+    void RestoreNativeMenu()
+    {
+        foreach (var go in hiddenMenu)
+            if (go)
+                go.SetActive(true);
+        hiddenMenu.Clear();
+    }
+
+    void OpenSettings(LegacyPluginMenuRegistration registration = null)
+    {
+        pluginSettings = registration;
+        settingsWindow.Title = registration?.Title ?? L("Plugin Manager settings", "Настройки менеджера плагинов");
+        var size = LegacyUI.VirtualScreenSize;
+        settingsWindow.Rect = new Rect((size.x - 730) / 2, Mathf.Max(10, (size.y - 640) / 2), 730, Mathf.Min(640, size.y - 20));
+        settingsWindow.Visible = true;
+        settingsScroll.ResetScroll();
+    }
+
+    void OnGUI()
+    {
+        if (!window.IsRendered)
+            return;
+        using (LegacyClientUI.Scope(-22000))
+        {
+            window.Title = L("Plugin Manager", "Менеджер плагинов");
+            var size = LegacyUI.VirtualScreenSize;
+            window.Rect = new Rect(8, 8, size.x - 16, size.y - 16);
+            bool modal = LegacyDialogUI.ModalVisible || LegacyAlertUI.ModalVisible;
+            window.Enabled = !settingsWindow.IsRendered && !modal;
+            settingsWindow.Enabled = !modal;
+            if (!settingsWindow.Visible)
+            {
+                startup.IsOpen = false;
+                buttonPosition.IsOpen = false;
+            }
+
+            if (settingsWindow.Enabled)
+            {
+                startup.HandlePopupInput();
+                buttonPosition.HandlePopupInput();
+            }
+
+            window.Draw(Draw);
+            if (settingsWindow.IsRendered)
+                settingsWindow.Draw(area =>
+                {
+                    settingsScroll.ViewRect = area;
+                    settingsScroll.ShowHorizontalScrollbar = false;
+                    settingsScroll.Draw(c =>
+                    {
+                        if (pluginSettings?.DrawSettings != null)
+                        {
+                            try
+                            {
+                                pluginSettings.DrawSettings(new LegacyPluginMenuContext { PluginGuid = pluginSettings.Guid, Area = new Rect(c.x, c.y, c.width, 400) });
+                            }
+                            catch (Exception e)
+                            {
+                                status = e.Message;
+                            }
+                        }
+                        else
+                            Settings(c);
+                    });
+                });
+            if (settingsWindow.Enabled)
+            {
+                startup.DrawPopup();
+                buttonPosition.DrawPopup();
+            }
+
+            tips.Draw();
+        }
+    }
+
+    bool HasSidebar => tab == 4 ? transfers.Count > 0 : selected != null || selectedInstalled != null;
+
+    void Draw(Rect a)
+    {
+        float x = a.x, y = a.y, h = 32, gap = 5, queueW = Mathf.Min(220, a.width * .19f), right = queueW + 3 * (h + gap) + gap;
+        float tabsWidth = Mathf.Min(660, Mathf.Max(270, a.width - right - 35));
+        string[] captions =
+        {
+            L("Repository", "Репозиторий"),
+            L("Installed", "Установленные"),
+            L("Updates", "Обновления")
+        };
+        int[] counts =
+        {
+            catalog?.Plugins.Count ?? 0,
+            installed.Count,
+            Updates().Count()
+        };
+        string[] icons =
+        {
+            "tab-repo",
+            "tab-installed",
+            "tab-updates"
+        };
+        using (LegacyUI.DisabledScope(busy))
+            for (int i = 0; i < 3; i++)
+                if (IB(new Rect(x + i * tabsWidth / 3, y, tabsWidth / 3, h), icons[i], captions[i] + " (" + counts[i] + ")", LegacyUI.Styles.Tab, tab == i))
+                {
+                    tab = i;
+                    ++selectionVersion;
+                    selected = null;
+                    selectedInstalled = null;
+                    readme = null;
+                    details.ResetScroll();
+                }
+
+        float rx = a.xMax - right;
+        using (LegacyUI.DisabledScope(!HasSidebar))
+            if (IB(new Rect(rx, y, h, h), sidebar ? "right-panel-close" : "right-panel-open"))
+                sidebar = !sidebar;
+        using (LegacyUI.DisabledScope(busy))
+            if (IB(new Rect(rx + h + gap, y, h, h), "refresh"))
+                Run(() => Refresh(true));
+        if (IB(new Rect(rx + 2 * (h + gap), y, h, h), "settings"))
+            OpenSettings();
+        using (LegacyUI.DisabledScope((queue?.Items.Count ?? 0) == 0 && !busy))
+            if (IB(new Rect(a.xMax - queueW, y, queueW, h), "tab-queue", L("Queue ", "Очередь ") + (queue?.Items.Count ?? 0), LegacyUI.Styles.GreenButton, tab == 4))
+            {
+                tab = 4;
+                details.ResetScroll();
+            }
+
+        y += 44;
+        if (tab == 4)
+        {
+            float buttonsY = y;
+            using (LegacyUI.DisabledScope(queue == null || queue.Items.Count == 0 || File.Exists(Path.Combine(PluginOperations.State, "apply.xml"))))
+            {
+                if (IB(new Rect(a.xMax - 330, buttonsY, 155, 30), "clear-all-queue", L("Clear queue", "Очистить очередь"), LegacyUI.Styles.DangerButton))
+                    foreach (var op in queue.Items.ToArray())
+                        Cancel(op);
+                using (LegacyUI.DisabledScope(busy))
+                    if (IB(new Rect(a.xMax - 168, buttonsY, 168, 30), "installed", L("Apply all", "Применить всё"), LegacyUI.Styles.GreenButton))
+                        Run(Apply);
+            }
+
+            y += 38;
+        }
+        else if (tab == 2)
+        {
+            using (LegacyUI.DisabledScope(busy || !Updates().Any()))
+                if (IB(new Rect(a.xMax - 200, y, 200, 28), "install", L("Update all", "Обновить всё"), LegacyUI.Styles.GreenButton))
+                    Run(async () =>
+                    {
+                        foreach (var row in Updates().ToArray())
+                        {
+                            await Select(row);
+                            AddInstall(selected);
+                        }
+                    });
+            y += 34;
+        }
+
+        float width = sidebar && HasSidebar ? a.width * .62f : a.width;
+        var body = new Rect(a.x, y, width, a.yMax - y - 30);
+        if (tab == 4)
+            QueueList(body);
+        else
+            DrawList(body);
+        if (width < a.width)
+        {
+            var side = new Rect(a.x + width + 12, y, a.width - width - 12, a.yMax - y - 30);
+            if (tab == 4)
+                DownloadPanel(side);
+            else
+                Detail(side);
+        }
+
+        LegacyUI.Status(new Rect(a.x, a.yMax - 24, a.width, 24), status);
+    }
+
+    void Header(Rect r, bool update)
+    {
+        float name = update ? .42f : .56f, author = update ? .18f : .22f;
+        LegacyUI.Title(new Rect(r.x + 6, r.y, r.width * name, 24), L("Name", "Имя"));
+        LegacyUI.Title(new Rect(r.x + r.width * name, r.y, r.width * author, 24), L("Author", "Автор"));
+        LegacyUI.Title(new Rect(r.x + r.width * (name + author), r.y, r.width * .2f, 24), update ? L("Current", "Текущая версия") : L("Version", "Версия"));
+        if (update)
+            LegacyUI.Title(new Rect(r.x + r.width * .82f, r.y, r.width * .18f, 24), L("New version", "Новая версия"));
+    }
+
+    bool TableRow(Rect r, string name, string author, string current, string next, bool chosen)
+    {
+        bool clicked = LegacyUI.TabButton(r, "", chosen);
+        float nameW = next == null ? .56f : .42f, authorW = next == null ? .22f : .18f;
+        LegacyUI.Label(new Rect(r.x + 6, r.y, r.width * nameW - 8, r.height), name);
+        LegacyUI.Label(new Rect(r.x + r.width * nameW, r.y, r.width * authorW - 4, r.height), author);
+        LegacyUI.Label(new Rect(r.x + r.width * (nameW + authorW), r.y, r.width * .19f, r.height), current);
+        if (next != null)
+            LegacyUI.Label(new Rect(r.x + r.width * .82f, r.y, r.width * .18f, r.height), next);
+        return clicked;
+    }
+
+    void DrawList(Rect a)
+    {
+        float actions = tab == 1 ? 235 : tab == 2 ? 110 : 0;
+        list.Padding = 4;
+        Header(new Rect(a.x + 4, a.y, a.width - 22 - actions - (tab == 1 ? 8 : 0), 25), tab == 2);
+        list.ViewRect = new Rect(a.x, a.y + 30, a.width, a.height - 30);
+        list.ShowHorizontalScrollbar = false;
+        list.Draw(c =>
+        {
+            float y = c.y;
+            if (tab == 1)
+                foreach (var item in installed)
+                {
+                    using (LegacyUI.DisabledScope(busy))
+                        if (TableRow(new Rect(c.x, y, c.width - actions - 8, 30), item.Name, item.Manifest?.Author ?? "—", item.Version, null, selectedInstalled == item))
+                        {
+                            Local(item);
+                            sidebar = true;
+                            details.ResetScroll();
+                        }
+
+                    using (LegacyUI.DisabledScope(busy || item.Protected))
+                    {
+                        bool off = ToggleCaption(item) == L("Enable", "Включить");
+                        if (IB(new Rect(c.xMax - 232, y, 126, 30), off ? "enable" : "disable", ToggleCaption(item)))
+                            Run(() => Toggle(item));
+                        if (IB(new Rect(c.xMax - 101, y, 101, 30), "delete", L("Remove", "Удалить"), LegacyUI.Styles.DangerButton))
+                            Run(() => Remove(item));
+                    }
+
+                    y += 34;
+                }
+            else
+                foreach (var row in (tab == 2 ? Updates() : (IEnumerable<LegacyPluginCatalogEntry>)(catalog?.Plugins ?? new List<LegacyPluginCatalogEntry>())).ToArray())
+                {
+                    var local = installed.FirstOrDefault(i => i.Guid == row.Guid);
+                    bool compatible = row.Platforms.Contains("universal") || row.Platforms.Contains(Platform);
+                    using (LegacyUI.DisabledScope(busy || !compatible))
+                    {
+                        if (TableRow(new Rect(c.x, y, c.width - actions, 30), row.Name, row.Author, tab == 2 ? local?.Version : row.Version, tab == 2 ? row.Version : null, selected?.Guid == row.Guid))
+                        {
+                            sidebar = true;
+                            details.ResetScroll();
+                            Run(() => Select(row, local));
+                        }
+
+                        if (tab == 2 && IB(new Rect(c.xMax - 105, y, 105, 30), "install", L("Update", "Обновить"), LegacyUI.Styles.GreenButton))
+                            Run(async () =>
+                            {
+                                await Select(row, local);
+                                AddInstall(selected);
+                            });
+                    }
+
+                    if (tab == 0 && local != null)
+                        GUI.DrawTexture(new Rect(c.xMax - 27, y + 5, 20, 20), Icon(Newer(row.Version, local.Version) ? "tab-updates" : "installed"), ScaleMode.ScaleToFit);
+                    y += 34;
+                }
+        });
+    }
+
+    internal static Rect PreviewUv(int width, int height, float availableWidth, float maxHeight, out float drawHeight)
+    {
+        float natural = availableWidth * Mathf.Max(1, height) / Mathf.Max(1, width);
+        drawHeight = Mathf.Min(maxHeight, natural);
+        float fraction = drawHeight / Mathf.Max(1, natural);
+        return new Rect(0, (1 - fraction) * .5f, 1, fraction);
+    }
+
+    void Detail(Rect a)
+    {
+        details.ViewRect = a;
+        details.Padding = 0;
+        details.ShowHorizontalScrollbar = false;
+        details.Draw(c =>
+        {
+            float y = c.y;
+            if (preview)
+            {
+                float height;
+                Rect uv = PreviewUv(preview.width, preview.height, c.width, 260, out height);
+                Rect box = new Rect(c.x, y, c.width, height);
+                LegacyUI.Panel(box, 0);
+                GUI.DrawTextureWithTexCoords(box, preview, uv);
+                y += height + 18;
+            }
+
+            var item = selectedInstalled;
+            var manifest = selected;
+            string name = manifest?.Name ?? item?.Name;
+            LegacyUI.StyledLabel(new Rect(c.x + 12, y, c.width - 24, 46), name, new GUIStyle(LegacyUI.Styles.Title) { fontSize = 26 });
+            y += 50;
+            LegacyUI.Label(new Rect(c.x + 12, y, c.width - 24, 28), (tab == 2 ? L("Current version: ", "Текущая версия: ") + item?.Version : manifest?.Version ?? item?.Version) + " | " + (manifest?.Author ?? "—"));
+            y += 32;
+            if (tab == 2)
+            {
+                LegacyUI.Title(new Rect(c.x + 12, y, c.width - 24, 28), L("New version available: ", "Доступна новая версия: ") + manifest?.Version);
+                y += 33;
+            }
+
+            if (manifest != null)
+            {
+                string size = Bytes(manifest.Size);
+                if (tab == 2 && item?.Manifest != null)
+                    size = Bytes(item.Manifest.Size) + " → " + size;
+                LegacyUI.Label(new Rect(c.x + 12, y, c.width - 24, 52), L("Size: ", "Размер: ") + size + " | " + L("Platform: ", "Платформа: ") + string.Join(", ", manifest.Platforms) + "\n" + L("Last update: ", "Последнее обновление: ") + (manifest.UpdatedAt > 0 ? DateTimeOffset.FromUnixTimeSeconds(manifest.UpdatedAt).ToString("yyyy-MM-dd") : "—"));
+                y += 54;
+            }
+
+            LegacyUI.Label(new Rect(c.x + 12, y, c.width - 24, 24), "GUID: " + (manifest?.Guid ?? item?.Guid));
+            y += 34;
+            using (LegacyUI.DisabledScope(busy))
+                ManagementButtons(new Rect(c.x + 10, y, c.width - 20, 38), item, manifest);
+            y += 52;
+            LegacyUI.Separator(new Rect(c.x + 10, y, c.width - 20, 1));
+            y += 18;
+            if (readme != null)
+                readme.Draw(new Rect(c.x + 12, y, c.width - 24, 200));
+        });
+    }
+
+    void ManagementButtons(Rect r, ManagedPlugin item, LegacyPluginManifestInfo manifest)
+    {
+        bool update = tab == 2 && manifest != null, force = false;
+        LegacyPluginMenuRegistration registration = null;
+        bool apiSettings = item != null && LegacyPluginMenus.Entries.TryGetValue(item.Guid, out registration) && registration.DrawSettings != null;
+        try
+        {
+            force = item != null && !item.Disabled && LegacyPlugins.GetStatus(item.Guid).SupportsActivation;
+        }
+        catch
+        {
+        }
+
+        int squares = item == null ? 0 : 2 + (force ? 1 : 0) + (update ? 1 : 0) + (apiSettings ? 1 : 0);
+        float gap = 6, square = r.height;
+        int labels = item == null ? 2 : 2;
+        float fluid = Mathf.Max(35, (r.width - squares * square - (squares + labels - 1) * gap) / labels);
+        float x = r.x;
+        Action<string, string, GUIStyle, Action, bool, bool> draw = (icon, text, style, click, disabled, isSquare) =>
+        {
+            float w = isSquare ? square : fluid;
+            using (LegacyUI.DisabledScope(disabled))
+                if (IB(new Rect(x, r.y, w, r.height), icon, text, style))
+                    click();
+            x += w + gap;
+        };
+        if (item == null)
+        {
+            draw("install", L("Install", "Установить"), LegacyUI.Styles.GreenButton, () => Run(() =>
+            {
+                AddInstall(manifest);
+                return Task.CompletedTask;
+            }), manifest == null || string.IsNullOrWhiteSpace(manifest.Download(Platform, (repository ?? new PluginRepository()).Alternate)), false);
+            draw("show-page", L("Website", "Вебсайт"), null, () => OpenUrl(manifest.Website), string.IsNullOrWhiteSpace(manifest?.Website), false);
+            return;
+        }
+
+        if (update)
+            draw("install", L("Update", "Обновить"), LegacyUI.Styles.GreenButton, () => Run(() =>
+            {
+                AddInstall(manifest);
+                return Task.CompletedTask;
+            }), item.Protected, false);
+        draw("delete", L("Remove", "Удалить"), LegacyUI.Styles.DangerButton, () => Run(() => Remove(item)), item.Protected, false);
+        bool off = ToggleCaption(item) == L("Enable", "Включить");
+        draw(off ? "enable" : "disable", update ? null : ToggleCaption(item), null, () => Run(() => Toggle(item)), item.Protected, update);
+        if (force)
+            draw("disable-force", null, null, () => Run(() => ForceDisable(item)), item.Protected, true);
+        if (apiSettings)
+            draw("settings", null, null, () => OpenSettings(registration), false, true);
+        draw("show-in-folder", null, null, () => LegacyHelpers.OpenFolder(Path.GetDirectoryName(item.Path)), false, true);
+        draw("show-page", null, null, () => OpenUrl(manifest.Website), string.IsNullOrWhiteSpace(manifest?.Website), true);
+    }
+
+    static void OpenUrl(string value)
+    {
+        if (Uri.TryCreate(value, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http"))
+            Application.OpenURL(value);
+    }
+
+    static string Bytes(long value) => value <= 0 ? "—" : value >= 1048576 ? (value / 1048576d).ToString("0.##") + " MiB" : (value / 1024d).ToString("0.#") + " KiB";
+    string Category(PluginOperation op)
+    {
+        if (op.Kind == "install")
+            return op.Installed == null ? "install" : "update";
+        return op.Kind == "remove" ? "remove" : "disable";
+    }
+
+    string CategoryName(string c) => c == "update" ? L("Updates", "Обновление") : c == "install" ? L("Install", "Установка") : c == "remove" ? L("Remove", "Удаление") : L("Disable / enable", "Отключение / включение");
+    void Cancel(PluginOperation op)
+    {
+        try
+        {
+            queue.Remove(op);
+            transfers.Remove(op.Guid);
+        }
+        catch (Exception e)
+        {
+            status = e.Message;
+        }
+    }
+
+    void QueueList(Rect a)
+    {
+        list.ViewRect = a;
+        list.ShowHorizontalScrollbar = false;
+        list.Draw(c =>
+        {
+            float y = c.y;
+            foreach (string category in new[]
+            {
+                "update",
+                "install",
+                "remove",
+                "disable"
+            }
+
+            )
+            {
+                var items = queue.Items.Where(op => Category(op) == category).ToArray();
+                if (items.Length == 0)
+                    continue;
+                LegacyUI.Title(new Rect(c.x + 8, y, c.width - 16, 26), CategoryName(category));
+                y += 32;
+                foreach (var op in items)
+                {
+                    LegacyUI.Label(new Rect(c.x + 8, y, c.width - 190, 30), CategoryName(category) + " — " + (op.Manifest?.Name ?? op.Installed?.Name ?? op.Guid));
+                    using (LegacyUI.DisabledScope(File.Exists(Path.Combine(PluginOperations.State, "apply.xml"))))
+                        if (IB(new Rect(c.xMax - 180, y, 175, 30), "remove-from-queue", L("Remove from queue", "Убрать из очереди")))
+                            Cancel(op);
+                    y += 35;
+                }
+
+                LegacyUI.Separator(new Rect(c.x + 8, y + 8, c.width - 16, 1));
+                y += 25;
+            }
+        });
+    }
+
+    void ReportDownload(string guid, long bytes, long total)
+    {
+        if (!transfers.TryGetValue(guid, out var t))
+            transfers[guid] = t = new Transfer
+            {
+                Started = Time.realtimeSinceStartup
+            };
+        t.Bytes = bytes;
+        t.Total = total;
+        status = (queue.Items.FirstOrDefault(x => x.Guid == guid)?.Manifest?.Name ?? guid) + " — " + Bytes(bytes);
+        progress = total > 0 ? (float)bytes / total : 0;
+    }
+
+    void DownloadPanel(Rect a)
+    {
+        details.ViewRect = a;
+        details.ShowHorizontalScrollbar = false;
+        details.Draw(c =>
+        {
+            float y = c.y;
+            LegacyUI.StyledLabel(new Rect(c.x + 10, y, c.width - 20, 36), L("Download progress", "Прогресс скачивания"), new GUIStyle(LegacyUI.Styles.Title) { fontSize = 20 });
+            y += 45;
+            long total = transfers.Values.Sum(t => Math.Max(t.Total, t.Bytes)), bytes = transfers.Values.Sum(t => t.Bytes);
+            LegacyUI.Label(new Rect(c.x + 10, y, c.width - 20, 24), L("Total ", "Общий ") + "(" + transfers.Count + ") — " + Bytes(total));
+            y += 30;
+            LegacyUI.ProgressBar(new Rect(c.x + 10, y, c.width - 20, 28), bytes, 0, Math.Max(1, total), (total > 0 ? bytes * 100 / total : 0) + "%");
+            y += 50;
+            foreach (var pair in transfers)
+            {
+                var t = pair.Value;
+                string name = queue.Items.FirstOrDefault(x => x.Guid == pair.Key)?.Manifest?.Name ?? pair.Key;
+                double elapsed = Math.Max(.01, Time.realtimeSinceStartup - t.Started);
+                LegacyUI.Separator(new Rect(c.x + 10, y, c.width - 20, 1));
+                y += 15;
+                LegacyUI.Title(new Rect(c.x + 10, y, c.width - 20, 28), name + " — " + Bytes(t.Bytes) + " / " + Bytes(t.Total));
+                y += 28;
+                LegacyUI.Label(new Rect(c.x + 10, y, c.width - 20, 24), t.Total > 0 && t.Bytes >= t.Total ? L("Completed", "Завершено") : Bytes((long)(t.Bytes / elapsed)) + "/s");
+                y += 30;
+                LegacyUI.ProgressBar(new Rect(c.x + 10, y, c.width - 20, 28), t.Bytes, 0, Math.Max(1, Math.Max(t.Bytes, t.Total)));
+                y += 48;
+            }
+        });
+    }
+}
+
+internal static class PluginManagerIcons
+{
+    static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
+    internal static Texture2D Get(string name)
+    {
+        if (!textures.TryGetValue(name, out var texture))
+            textures[name] = texture = LegacyHelpers.LoadEmbeddedTexture("PluginManager.Icons." + name + ".png");
+        return texture;
+    }
+}

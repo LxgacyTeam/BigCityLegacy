@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -61,6 +61,12 @@
 
   <ItemGroup>
     <Compile Remove="libs\LegacyUIFramework\**" />
+    <Compile Remove="src/PluginManager.Preloader/**/*.cs" />
+    <PackageReference Include="Markdig" Version="0.31.0" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="Mono.Cecil"><HintPath>$(BepInExDir)/Mono.Cecil.dll</HintPath><Private>false</Private></Reference>
     <EmbeddedResource Remove="libs\LegacyUIFramework\**" />
     <None Remove="libs\LegacyUIFramework\**" />
     <None Remove="src\BigCityLegacy\Resources\about-bcl-logo.png" />
@@ -76,7 +82,8 @@
   </ItemGroup>
 
   <ItemGroup>
-	<ProjectReference Include="libs\LegacyUIFramework\src\LegacyUIFramework\LegacyUIFramework.csproj" SetConfiguration="Configuration=$(Configuration)" />
+	<ProjectReference Include="src/PluginManager.Preloader/PluginManager.Preloader.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="libs\LegacyUIFramework\src\LegacyUIFramework\LegacyUIFramework.csproj" SetConfiguration="Configuration=$(Configuration)" />
     <ProjectReference Include="libs\LegacyUIFramework\src\LegacyUIFramework.Blur\LegacyUIFramework.Blur.csproj" />
 	  
     <Reference Include="BepInEx">
@@ -240,5 +247,9 @@
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" />
     <Copy SourceFiles="$(LegacyUIFrameworkDll)" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" Condition="Exists('$(LegacyUIFrameworkDll)')" />
     <Copy SourceFiles="$(TargetDir)LegacyUIFramework.Blur.dll" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" Condition="Exists('$(TargetDir)LegacyUIFramework.Blur.dll')" />
+  </Target>
+  <ItemGroup><EmbeddedResource Include="src/BigCityLegacy/Resources/pluginmanager-icons/*.png" LogicalName="PluginManager.Icons.%(Filename)%(Extension)" /></ItemGroup>
+  <Target Name="CopyPluginManagerPreloader" AfterTargets="Build">
+    <Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(TargetDir)patchers" />
   </Target>
 </Project>

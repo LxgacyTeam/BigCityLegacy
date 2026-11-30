@@ -12,6 +12,10 @@ internal static class PlayerPropertiesPatches
     { return !__instance.netControl || !LegacyPlayerProperties.Has(__instance.netControl.netInputControl, "noweapon"); }
 
     [HarmonyPatch(typeof(NetInputControl), "Cmd_DropBomb")]
+    [HarmonyPrefix]
+    private static bool DropBomb(NetInputControl __instance)
+    { return !LegacyPlayerProperties.Has(__instance, "noweapon") && LegacyBombSpawnTimeout.TryAccept(__instance); }
+
     [HarmonyPatch(typeof(NetInputControl), "Cmd_BombActivate")]
     [HarmonyPrefix]
     private static bool Bomb(NetInputControl __instance) { return !LegacyPlayerProperties.Has(__instance, "noweapon"); }

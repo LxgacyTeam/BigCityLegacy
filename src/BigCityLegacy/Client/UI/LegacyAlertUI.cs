@@ -17,7 +17,7 @@ internal sealed class LegacyAlertUI : MonoBehaviour
     private static bool Russian { get { return LegacyLocalizer.IsRussianLanguage; } }
     private void RefreshCursor()
     {
-        bool visible = window != null && window.IsRendered || hintBox != null && hintBox.IsRendered;
+        bool visible = window != null && window.IsRendered || hint != null && hint.IsWelcome && hintBox != null && hintBox.IsRendered;
         ModalVisible = visible;
         LegacyApiCursor.Set(GetInstanceID(),visible);
     }
@@ -40,7 +40,7 @@ internal sealed class LegacyAlertUI : MonoBehaviour
             {
                 hint = queued; hintHidden = false; hintUntil = Time.realtimeSinceStartup + queued.Duration;
                 hintBox = new LegacyUIHintBox(new Rect(), new LegacyUIHintBoxOptions { ScaleMultiplier = 1.5f,
-                    InputBlockMode = LegacyUIInputBlockMode.Window });
+                    InputBlockMode = queued.IsWelcome ? LegacyUIInputBlockMode.Window : LegacyUIInputBlockMode.None });
             }
             else { if (dialogs.Count >= 32) dialogs.Dequeue(); dialogs.Enqueue(queued); }
         }

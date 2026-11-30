@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -76,8 +76,9 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
                     gameObject.AddComponent<LegacyDialogUI>();
                     gameObject.AddComponent<LegacyAlertUI>();
                     LegacyRemoteLook.Configure(Config);
-                    LegacyPointTool.InitIfNeeded();
                     LegacyCustomSettings.Register();
+                    LegacyPluginManager.Initialize(gameObject);
+                    gameObject.AddComponent<PluginManagerMenuButtons>();
                     LegacyPublicMirror.Start(this);
                 }
             }

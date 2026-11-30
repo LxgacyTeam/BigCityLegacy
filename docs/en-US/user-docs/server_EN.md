@@ -1,4 +1,4 @@
-# Server
+﻿# Server
 
 Game server settings are stored in `BigCityLegacy/config/ServerConfig.toml`. The template is `config_example/ServerConfig.toml`; the server creates the standard file when it is missing.
 
@@ -18,7 +18,7 @@ The `-bend_GameServer` launch flag is required and is not a TOML setting. `-serv
 | `mirror` | `masterServer` (default `true`), `masterPort` (default `35000`), `masterDebug` |
 | `files` | `serversList`, `eventsDir`, `respawnPoints`, `banList`, `pluginsPolicy`, `alerts` |
 | `console` | `noServerConsole`, `noServerCli`, `verboseServerConsole`, `noUpdCheck` |
-| `logging` | `logsDir`, `noLogging`, `chatLogging`, `logLevel` |
+| `logging` | `logsDir`, `noLogging`, `chatLogging`, `playersLogging`, `playersLogPlugins`, `logLevel` |
 
 Example configuration:
 
@@ -71,6 +71,8 @@ noUpdCheck = false
 logsDir = ''
 noLogging = false
 chatLogging = false
+playersLogging = false
+playersLogPlugins = false
 logLevel = "Log"
 ```
 
@@ -261,6 +263,8 @@ GUID is a base blocking identifier for every active ban type. For types `1–3`,
 
 Type `4` rejects a match on **any** known GUID, fingerprint or IP. Such a match learns new nonempty GUIDs/IPs and usable fingerprints in the same BanID's `GUIDs`, `IPs`, `Fingerprints` arrays. Primary `GUID` and `IP` fields remain compatible; existing entries use their primary GUID without migration. All aliases share the BanID's duration and reason. Limits are 256 GUIDs, 256 IPs and 128 fingerprints; reaching a limit does not cancel enforcement. Unbanning disables all aliases while preserving player properties, which still match only the primary GUID.
 
+Type `4` requires at least one nonempty identifier: primary `GUID`/`IP`, an entry in `GUIDs`/`IPs`, or a usable fingerprint in `Fingerprints`. Other fields and arrays may be omitted or empty. Matching an existing identifier learns the missing data using the usual type `4` rules. Completely empty entries and malformed fingerprints are rejected. Type `3` still requires a usable fingerprint.
+
 For type 4, shared public IPs behind NAT, in a household or on a VPN link machines into one ban record by design. Older clients without a fingerprint are still checked by GUID; type 4 also checks their IP. Require a report with `[server] requireFingerprint = true` or `-requireFingerprint` (default false). Missing, unusable or corrupt reports are then rejected. This requirement and machine bans operate independently of `noPluginsPolicyAndAlerts`.
 
 #### Machine bans
@@ -282,11 +286,15 @@ Windows uses MachineGuid, baseboard serial/SMBIOS UUID, system disk serial, and 
 
 During active CS/CS_Sur matches, a freeroam character is killed after five seconds inside the arena. Vehicles driven into the arena are also removed after five seconds, even if the driver gets out. Vehicles that leave the zone or carry event participants are retained; passengers are ejected before removal.
 
+The server accepts at most one bomb-spawn command per player every 500 ms. The limiter uses real monotonic time; rejected packets do not extend the interval, and idle time does not accumulate a burst allowance. Detonating existing bombs is not subject to this interval.
+
 ## Logging and diagnostics
 
 Each server start creates a separate `serverlog_<port>_<yyyy-MM-dd_HH-mm-ss-fff>.log` file. Filenames and record timestamps use UTC. It captures Unity messages from all threads, BepInEx logs without duplicating Unity messages, and BCL console output including entered CLI commands. Records include severity, source, thread ID and any stack trace supplied by Unity. Each record is flushed immediately; BCL retains no in-memory history. Atomic file creation prevents overwriting another instance's log when startup timestamps coincide. Existing logs are retained without automatic deletion.
 
 `chatLogging = true` in `[logging]`, or `-chatLogging`, enables a separate `chatlog_<port>_<yyyy-MM-dd_HH-mm-ss-fff>.log` file. This setting is independent of `noLogging` and the server log level.
+
+`playersLogging = true` in `[logging]`, or `-playersLogging`, enables a separate `playerslog_<port>_<yyyy-MM-dd_HH-mm-ss-fff>.log` file. It records connection attempts, including those rejected by bans or plugin policy: nickname, GUID, IP and fingerprint when supplied. Each entry contains compact JSON with escaped control characters. `playersLogPlugins = true`, or `-playersLogPlugins`, also records the client-reported plugin GUIDs, versions, names and activation states, plus the BCL version. Missing, empty and invalid manifests remain distinct. Both settings default to false; `playersLogPlugins` requires `playersLogging`. This log is independent of `noLogging`, `logLevel` and PluginsPolicy/Alerts, and uses the shared `logsDir`.
 
 Logs are stored in `BigCityLegacy/logs` by default.
 
@@ -297,6 +305,8 @@ The `[logging]` options also accept launch arguments:
 | `logsDir = ''` | `-logsDir:"server-logs/instance-1"` | Log directory. An empty value uses `BigCityLegacy/logs`. Relative paths resolve from the game directory; absolute paths are supported. The directory is created automatically. |
 | `noLogging = false` | `-noLogging` | Disable the BCL file log, which is enabled by default. |
 | `chatLogging = true` | `-chatLogging` | Enable the chat log; disabled by default. |
+| `playersLogging = true` | `-playersLogging` | Enable the connection log; disabled by default. |
+| `playersLogPlugins = true` | `-playersLogPlugins` | Include plugin inventory in the connection log; disabled by default. |
 | `logLevel = "Log"` | `-logLevel:Warning` | Minimum severity: `Log`, `Warning`, `Error`, `Exception`, from least to most severe. `Assert` maps to `Error`. |
 
 Detailed diagnostics is available in a Debug build with `-serverDiagnostics`; use `logLevel = "Log"` for a complete trace. Diagnostics writes `ENTER`/`EXIT`/`THROW` records with operation ID, parent ID and nesting depth around network buffer reception, UNet dispatch, player initialization, car spawning, XML loading and parent assignment. It records string/buffer sizes, reader positions, message type, channel, connection ID and network object ID when available. It does not consume or modify packets or save packet/XML contents. Managed stacks are recorded at nesting depths 32 and 64; memory, GC and player counts are sampled every 30 seconds. Tracing increases disk traffic and is intended for investigations. `noLogging = true` disables diagnostics; ordinary runs do not install its network patches.

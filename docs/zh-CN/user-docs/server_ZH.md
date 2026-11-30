@@ -1,4 +1,4 @@
-# 服务器
+﻿# 服务器
 
 游戏服务器设置保存在 `BigCityLegacy/config/ServerConfig.toml`。模板位于 `config_example/ServerConfig.toml`；标准文件不存在时，服务器会自动创建它。
 
@@ -20,7 +20,7 @@ game.exe -bend_GameServer -batchmode -nographics -serverConfig:"C:\Servers\race.
 | `mirror` | `masterServer`（默认 `true`）、`masterPort`（默认 `35000`）、`masterDebug` |
 | `files` | `serversList`、`eventsDir`、`respawnPoints`、`banList`、`pluginsPolicy`、`alerts` |
 | `console` | `noServerConsole`、`noServerCli`、`verboseServerConsole`、`noUpdCheck` |
-| `logging` | `logsDir`, `noLogging`, `chatLogging`, `logLevel` |
+| `logging` | `logsDir`, `noLogging`, `chatLogging`, `playersLogging`, `playersLogPlugins`, `logLevel` |
 
 配置示例：
 
@@ -73,6 +73,8 @@ noUpdCheck = false
 logsDir = ''
 noLogging = false
 chatLogging = false
+playersLogging = false
+playersLogPlugins = false
 logLevel = "Log"
 ```
 
@@ -263,6 +265,8 @@ GUID 是所有有效封禁类型的基础拦截标识。类型 `1–3` 仅增加
 
 类型 `4` 在任一已知 GUID、fingerprint **或** IP 匹配时拒绝连接，并在同一 BanID 的 `GUIDs`、`IPs`、`Fingerprints` 数组中保存新的非空 GUID/IP 和有效 fingerprint。主 `GUID` 和 `IP` 字段保持兼容，现有记录无需迁移即检查主 GUID。所有别名共享期限和原因；上限为 256 个 GUID、256 个 IP、128 个 fingerprint，达到上限不取消已有封禁。解封停用全部别名，并保留仍只按主 GUID 匹配的玩家属性。
 
+类型 `4` 至少需要一个非空标识：主 `GUID`/`IP`、`GUIDs`/`IPs` 中的条目，或 `Fingerprints` 中的有效 fingerprint。其余字段和数组可省略或留空。已有标识匹配时，会按类型 `4` 的规则补充缺失数据。完全为空的记录和无效 fingerprint 会被拒绝。类型 `3` 仍要求有效 fingerprint。
+
 类型 4 会按设计将 NAT、家庭或 VPN 下共用公网 IP 的机器关联到同一封禁记录。缺少 fingerprint 的旧客户端仍检查 GUID，类型 4 还检查其 IP。设置 `[server] requireFingerprint = true` 或 `-requireFingerprint` 可强制上报（默认 false），此时缺失、不可用或损坏的报告均被拒绝。该要求及机器封禁独立于 `noPluginsPolicyAndAlerts`。
 
 #### 按机器封禁
@@ -283,11 +287,15 @@ Windows 使用 MachineGuid、主板序列号/SMBIOS UUID、系统磁盘序列号
 
 CS/CS_Sur 比赛进行时，自由模式角色在竞技区内停留五秒后会被击杀；驶入区域的车辆在五秒后也会被删除，即使司机已下车。离开区域或载有赛事参与者的车辆不会被删除，删除前会先让乘客下车。
 
+服务器每 500 毫秒最多接受每位玩家的一条炸弹生成命令。限制使用真实的单调时钟；被拒绝的数据包不会延长间隔，空闲时间也不会累积批量生成额度。已放置炸弹的引爆不受此间隔限制。
+
 ## 日志与诊断
 
 服务器每次启动都会创建独立文件 `serverlog_<port>_<yyyy-MM-dd_HH-mm-ss-fff>.log`。文件名和记录时间均使用 UTC。日志收集所有线程的 Unity 消息、BepInEx 日志（避免重复记录 Unity 消息），以及 BCL 控制台输出和输入的 CLI 命令。每条记录包含级别、来源、线程 ID 及 Unity 提供的堆栈信息。记录会立即刷新到文件系统，BCL 不在内存中保留历史列表。采用原子文件创建方式，即使多个实例同时启动也不会覆盖彼此的文件。旧日志不会自动删除。
 
 `[logging]` 中的 `chatLogging = true` 或 `-chatLogging` 启用独立的 `chatlog_<port>_<yyyy-MM-dd_HH-mm-ss-fff>.log` 文件。该设置独立于 `noLogging` 和服务器日志级别。
+
+在 `[logging]` 中设置 `playersLogging = true` 或使用 `-playersLogging`，可启用独立文件 `playerslog_<port>_<yyyy-MM-dd_HH-mm-ss-fff>.log`。它记录连接尝试，包括被封禁或插件策略拒绝的尝试：昵称、GUID、IP 以及客户端提供的 fingerprint。每条记录包含紧凑 JSON，控制字符会转义。`playersLogPlugins = true` 或 `-playersLogPlugins` 还会记录客户端上报的插件 GUID、版本、名称、启用状态以及 BCL 版本，并区分缺失、空和无效的清单。两项设置默认均为 false；`playersLogPlugins` 仅在启用 `playersLogging` 时生效。连接日志独立于 `noLogging`、`logLevel` 和 PluginsPolicy/Alerts，使用公共目录 `logsDir`。
 
 日志默认保存在 `BigCityLegacy/logs`。
 
@@ -298,6 +306,8 @@ CS/CS_Sur 比赛进行时，自由模式角色在竞技区内停留五秒后会�
 | `logsDir = ''` | `-logsDir:"server-logs/instance-1"` | 日志目录。空值使用 `BigCityLegacy/logs`；相对路径以游戏目录为基准，也支持绝对路径。目录会自动创建。 |
 | `noLogging = false` | `-noLogging` | 关闭默认启用的 BCL 文件日志。 |
 | `chatLogging = true` | `-chatLogging` | 启用聊天日志，默认关闭。 |
+| `playersLogging = true` | `-playersLogging` | 启用连接日志，默认关闭。 |
+| `playersLogPlugins = true` | `-playersLogPlugins` | 在连接日志中记录插件清单，默认关闭。 |
 | `logLevel = "Log"` | `-logLevel:Warning` | 最低级别，按严重程度递增为 `Log`、`Warning`、`Error`、`Exception`；`Assert` 按 `Error` 记录。 |
 
 详细诊断仅在 Debug 构建中通过 `-serverDiagnostics` 启用；完整追踪需设置 `logLevel = "Log"`。诊断会在网络缓冲区接收、UNet 分发、玩家初始化、车辆生成、XML 加载和父对象设置周围记录 `ENTER`/`EXIT`/`THROW`，包含操作 ID、父操作 ID 和嵌套深度。可用时还记录字符串/缓冲区长度、读取位置、消息类型、通道、连接 ID 和网络对象 ID。追踪不会读取或修改数据包，也不会保存数据包或 XML 的内容。在深度 32 和 64 时记录 managed stack trace；每 30 秒记录内存、GC 和玩家数。诊断会增加磁盘负载，适用于问题调查。`noLogging = true` 会禁用诊断；普通运行不安装这些网络追踪补丁。

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -70,6 +70,14 @@ internal static class LegacyServerLog
                 else if (!Path.IsPathRooted(directory)) directory = Path.Combine(BepInEx.Paths.GameRootPath, directory);
                 int port; if (!int.TryParse(Value(args, "-port"), out port) || port < 1 || port > 65535) port = 7800;
                 LegacyChatLog.Initialize(directory, port);
+            }
+            if (!startupFailed && args.Any(a => a.Equals("-playersLogging", StringComparison.OrdinalIgnoreCase)))
+            {
+                string directory = Value(args, "-logsDir");
+                if (string.IsNullOrWhiteSpace(directory)) directory = Path.Combine(LegacyHelpers.ModDataPath, "logs");
+                else if (!Path.IsPathRooted(directory)) directory = Path.Combine(BepInEx.Paths.GameRootPath, directory);
+                int port; if (!int.TryParse(Value(args, "-port"), out port) || port < 1 || port > 65535) port = 7800;
+                LegacyPlayersLog.Initialize(directory, port, args.Any(a => a.Equals("-playersLogPlugins", StringComparison.OrdinalIgnoreCase)));
             }
             configured = true;
             while (pending.Count != 0)
@@ -160,6 +168,7 @@ internal static class LegacyServerLog
     internal static void Shutdown()
     {
         LegacyChatLog.Shutdown();
+        LegacyPlayersLog.Shutdown();
         Unsubscribe();
         lock (sync)
         {
