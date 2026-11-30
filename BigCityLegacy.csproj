@@ -5,8 +5,8 @@
     <Nullable>disable</Nullable>
     <AssemblyName>BigCityLegacy</AssemblyName>
 	<Authors>LegacyTeam</Authors>
-	<VersionPrefix>1.4.2</VersionPrefix>
-	<VersionSuffix></VersionSuffix>
+	<VersionPrefix>1.5.0</VersionPrefix>
+	<VersionSuffix>alpha3</VersionSuffix>
 	<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RootNamespace>BigCityLegacy</RootNamespace>
     <OutputPath>bin\$(Configuration)\</OutputPath>
@@ -15,6 +15,7 @@
     <ManagedDir>$(GameDir)\game_Data\Managed</ManagedDir>
     <BepInExDir>$(GameDir)\BepInEx\core</BepInExDir>
     <LegacyUIFrameworkDll Condition="'$(LegacyUIFrameworkDll)' == ''">$(OutputPath)\LegacyUIFramework.dll</LegacyUIFrameworkDll>
+    <CompressionRuntimeDir Condition="'$(CompressionRuntimeDir)' == ''">$(MSBuildProjectDirectory)/libs/Mono.Compression</CompressionRuntimeDir>
     <CopyToPlugins Condition="'$(CopyToPlugins)' == ''">false</CopyToPlugins> 
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
@@ -55,6 +56,11 @@
 	  <None Remove="src\DebugClasses\**\*" />
   </ItemGroup>
 
+  <Target Name="ValidateCompressionRuntime" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(CompressionRuntimeDir)/System.IO.Compression.dll') Or !Exists('$(CompressionRuntimeDir)/System.IO.Compression.FileSystem.dll')"
+           Text="Mono compression runtime missing. Restore libs/Mono.Compression or set CompressionRuntimeDir to runtime (not reference) assemblies." />
+  </Target>
+
   <Target Name="ValidateGameDir" BeforeTargets="PrepareForBuild">
 	 <Error Condition="'$(GameDir)' == '' Or !Exists('$(GameDir)')" Text="&#xD;&#xA;&gt; &gt; &gt; &gt; &gt; &gt; Invalid GameDir: '$(GameDir)' &lt; &lt; &lt; &lt; &lt; &lt; &#xD;&#xA;&#xD;&#xA;The project requires access to the game's Unity assemblies.&#xD;&#xA;Set &lt;GameDir&gt; in the .csproj file or specify it on the command line:&#xD;&#xA;dotnet build -p:GameDir=&quot;path\to\game&quot;&#xD;&#xA;&#xD;&#xA;IN CLI USE ONLY ABSOLUTE PATHS (without '..\' or etc.)" />
   </Target>
@@ -64,8 +70,19 @@
     <Compile Remove="src/PluginManager.Preloader/**/*.cs" />
     <PackageReference Include="Markdig" Version="0.31.0" />
     <Reference Include="System.Net.Http" />
-    <Reference Include="System.IO.Compression" />
-    <Reference Include="System.IO.Compression.FileSystem" />
+    <!-- Ship the Mono runtime implementation; framework reference assemblies are not deployable. -->
+    <Reference Include="System.IO.Compression">
+      <HintPath>$(CompressionRuntimeDir)/System.IO.Compression.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="System.IO.Compression.FileSystem">
+      <HintPath>$(CompressionRuntimeDir)/System.IO.Compression.FileSystem.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <!-- MSBuild may still mark framework-named references as non-copy-local.
+         Explicit content keeps the runtime DLLs in every build output. -->
+    <Content Include="$(CompressionRuntimeDir)/System.IO.Compression.dll;$(CompressionRuntimeDir)/System.IO.Compression.FileSystem.dll"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="Mono.Cecil"><HintPath>$(BepInExDir)/Mono.Cecil.dll</HintPath><Private>false</Private></Reference>
     <EmbeddedResource Remove="libs\LegacyUIFramework\**" />
     <None Remove="libs\LegacyUIFramework\**" />
@@ -244,6 +261,7 @@
 
   <Target Name="CopyPluginToGame" AfterTargets="Build" Condition="'$(CopyToPlugins)' == 'true'">
     <MakeDir Directories="$(GameDir)\BepInEx\plugins\BigCityLegacy" />
+    <Copy SourceFiles="$(TargetDir)System.IO.Compression.dll;$(TargetDir)System.IO.Compression.FileSystem.dll;$(TargetDir)NOTICE.Mono.Compression.txt;$(TargetDir)LICENSE.Mono.Compression.txt" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" />
     <Copy SourceFiles="$(LegacyUIFrameworkDll)" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" Condition="Exists('$(LegacyUIFrameworkDll)')" />
     <Copy SourceFiles="$(TargetDir)LegacyUIFramework.Blur.dll" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" Condition="Exists('$(TargetDir)LegacyUIFramework.Blur.dll')" />
