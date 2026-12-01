@@ -83,6 +83,7 @@
          Explicit content keeps the runtime DLLs in every build output. -->
     <Content Include="$(CompressionRuntimeDir)/System.IO.Compression.dll;$(CompressionRuntimeDir)/System.IO.Compression.FileSystem.dll"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+	<None Include="docs\THIRD-PARTY-NOTICES\**" Link="THIRD-PARTY-NOTICES\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="Mono.Cecil"><HintPath>$(BepInExDir)/Mono.Cecil.dll</HintPath><Private>false</Private></Reference>
     <EmbeddedResource Remove="libs\LegacyUIFramework\**" />
     <None Remove="libs\LegacyUIFramework\**" />
@@ -261,7 +262,21 @@
 
   <Target Name="CopyPluginToGame" AfterTargets="Build" Condition="'$(CopyToPlugins)' == 'true'">
     <MakeDir Directories="$(GameDir)\BepInEx\plugins\BigCityLegacy" />
-    <Copy SourceFiles="$(TargetDir)System.IO.Compression.dll;$(TargetDir)System.IO.Compression.FileSystem.dll;$(TargetDir)NOTICE.Mono.Compression.txt;$(TargetDir)LICENSE.Mono.Compression.txt" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" />
+	<MakeDir Directories="$(GameDir)\BepInEx\plugins\BigCityLegacy\runtime" />
+	<MakeDir Directories="$(GameDir)\BepInEx\plugins\BigCityLegacy\THIRD-PARTY-NOTICES" />
+	  
+    <Copy SourceFiles=
+		  "$(TargetDir)System.IO.Compression.dll;
+		   $(TargetDir)System.IO.Compression.FileSystem.dll;
+		   $(TargetDir)System.Buffers.dll;
+		   $(TargetDir)System.Memory.dll;
+		   $(TargetDir)System.Numerics.Vectors.dll;
+		   $(TargetDir)System.Runtime.CompilerServices.Unsafe.dll;"
+		  
+		  DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy\runtime" />
+
+	<Copy SourceFiles="$(TargetDir)Markdig.dll" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" />
+	<Copy SourceFiles="$(TargetDir)THIRD-PARTY-NOTICES\LICENSE.Markdig.txt;$(TargetDir)THIRD-PARTY-NOTICES\LICENSE.Mono.Compression.txt" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy\THIRD-PARTY-NOTICES" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" />
     <Copy SourceFiles="$(LegacyUIFrameworkDll)" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" Condition="Exists('$(LegacyUIFrameworkDll)')" />
     <Copy SourceFiles="$(TargetDir)LegacyUIFramework.Blur.dll" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" Condition="Exists('$(TargetDir)LegacyUIFramework.Blur.dll')" />
@@ -269,5 +284,6 @@
   <ItemGroup><EmbeddedResource Include="src/BigCityLegacy/Resources/pluginmanager-icons/*.png" LogicalName="PluginManager.Icons.%(Filename)%(Extension)" /></ItemGroup>
   <Target Name="CopyPluginManagerPreloader" AfterTargets="Build">
     <Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(TargetDir)patchers" />
+	<Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(GameDir)\BepInEx\patchers" />
   </Target>
 </Project>

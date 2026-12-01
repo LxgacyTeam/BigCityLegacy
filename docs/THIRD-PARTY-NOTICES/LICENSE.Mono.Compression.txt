@@ -1,3 +1,10 @@
+System.IO.Compression / System.IO.Compression.FileSystem
+
+Upstream: https://github.com/mono/mono
+License: https://github.com/mono/mono/blob/main/LICENSE
+The Mono class libraries use the MIT license.
+
+==============================
 
 In general, the runtime and its class libraries are licensed under the
 terms of the MIT license, and some third party code is licensed under
