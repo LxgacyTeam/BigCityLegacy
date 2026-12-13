@@ -4,12 +4,13 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
+using BigCityLegacy;
 
 // Keep the stock SyncVar a stock-readable XML document. Large originals travel
 // separately; changing UNet's string limit would break its 16-bit wire framing.
 internal static class LegacyCarXmlCodec
 {
-    internal const int WireLimit = 24000, MaxBytes = 4 * 1024 * 1024;
+    internal const int WireLimit = 24000, MaxBytes = SvgVinylXml.DocumentBytes;
     internal const string Marker = "bcl.xml.v1";
     internal static readonly Encoding Utf8 = new UTF8Encoding(false, true);
 
@@ -55,14 +56,19 @@ internal static class LegacyCarXmlCodec
     internal static string MakeWire(string xml, out string token)
     {
         byte[] bytes = Utf8.GetBytes(xml);
-        if (bytes.Length > MaxBytes) throw new InvalidDataException("Car XML exceeds 4 MiB.");
+        if (bytes.Length > MaxBytes) throw new InvalidDataException("Car XML exceeds 1 MiB.");
         XmlDocument doc = LegacyVinylPackCodec.ReadXml(xml);
         XmlElement root = doc.DocumentElement;
         if (root == null || root.Name != "CarMat" || root.HasAttribute(Marker)) throw new InvalidDataException("Invalid car XML root.");
         XmlElement items = root.SelectSingleNode("CarPaint/Items") as XmlElement;
-        if (root.SelectNodes("CarPaint/Items/Item | EnhancedGlassPaint/Items/Item").Count > LegacyVinylPackCodec.MaxLayers) throw new InvalidDataException("Car XML exceeds 4096 vinyl layers.");
+        if (items != null && items.ChildNodes.Count > LegacyVinylPackCodec.MaxLayers) throw new InvalidDataException("Car XML exceeds 4096 body vinyl layers.");
+        SvgVinylXml.ReadAssets(root);
         token = Hash(bytes);
         root.SetAttribute(Marker, token);
+        foreach (XmlNode extension in root.SelectNodes(SvgVinylXml.Node + " | EnhancedGlassPaint"))
+            root.RemoveChild(extension);
+        foreach (XmlElement layer in root.SelectNodes("CarPaint/Items/Item"))
+            if (SvgVinylXml.IsReference(layer.GetAttribute("sprite.name"))) items.RemoveChild(layer);
         string wire = doc.OuterXml;
         // A vanilla client can still show as many original layers as fit safely.
         int size = Utf8.GetByteCount(wire);
@@ -78,11 +84,11 @@ internal static class LegacyCarXmlCodec
     internal static byte[] Pack(string xml)
     {
         byte[] input = Utf8.GetBytes(xml);
-        if (input.Length > MaxBytes) throw new InvalidDataException("Car XML exceeds 4 MiB.");
+        if (input.Length > MaxBytes) throw new InvalidDataException("Car XML exceeds 1 MiB.");
         using (var output = new MemoryStream())
         {
             using (var zip = new DeflateStream(output, CompressionMode.Compress, true)) zip.Write(input, 0, input.Length);
-            if (output.Length > MaxBytes) throw new InvalidDataException("Compressed car XML exceeds 4 MiB.");
+            if (output.Length > MaxBytes) throw new InvalidDataException("Compressed car XML exceeds 1 MiB.");
             return output.ToArray();
         }
     }
@@ -97,7 +103,7 @@ internal static class LegacyCarXmlCodec
             int count;
             while ((count = zip.Read(buffer, 0, buffer.Length)) > 0)
             {
-                if (output.Length + count > MaxBytes) throw new InvalidDataException("Expanded car XML exceeds 4 MiB.");
+                if (output.Length + count > MaxBytes) throw new InvalidDataException("Expanded car XML exceeds 1 MiB.");
                 output.Write(buffer, 0, count);
             }
             byte[] bytes = output.ToArray();

@@ -6,20 +6,21 @@ using UnityEngine.Networking;
 [HarmonyPatch]
 internal static class GazelVehiclePatches
 {
+    [HarmonyPatch(typeof(CarControl), "Awake")]
+    [HarmonyPostfix]
+    private static void AddCanopy(CarControl __instance)
+    {
+        if (__instance.gameObject.name.Replace("(Clone)", "") == "Gazel_3302")
+            LegacyGazelCanopy.Attach(__instance);
+    }
+
     [HarmonyPatch(typeof(CarControl), "Start")]
     [HarmonyPostfix]
     private static void AddVehicleFeatures(CarControl __instance)
     {
-        switch (__instance.gameObject.name.Replace("(Clone)", ""))
-        {
-            case "Gazel_3302":
-                LegacyGazelCanopy.Attach(__instance);
-                break;
-            case "Gazel_Avtovoz_3302":
-                if (!__instance.GetComponent<LegacyGazelCarrier>())
-                    __instance.gameObject.AddComponent<LegacyGazelCarrier>();
-                break;
-        }
+        if (__instance.gameObject.name.Replace("(Clone)", "") == "Gazel_Avtovoz_3302" &&
+            !__instance.GetComponent<LegacyGazelCarrier>())
+            __instance.gameObject.AddComponent<LegacyGazelCarrier>();
     }
 
     [HarmonyPatch(typeof(NetManager), "Start")]

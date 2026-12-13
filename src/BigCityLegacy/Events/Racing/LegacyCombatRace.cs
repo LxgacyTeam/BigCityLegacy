@@ -54,6 +54,7 @@ internal sealed class LegacyCombatRace : MonoBehaviour
             if (!setup.SelectPrefab || !IsRaceWeapon(setup.SelectPrefab) || setup.created)
                 continue;
 
+            //Patched by zzest() because the developers disabled this bullshit
             if (setup.SelectPrefab is WeaponeGun1 prefab)
             {
                 var projectiles = Nuligine.me.weapones.bullets;

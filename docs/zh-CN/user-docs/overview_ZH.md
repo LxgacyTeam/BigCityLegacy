@@ -89,7 +89,7 @@ game.exe -arg1 -arg2 -arg3
 | -Mode:[value] | 服务器上的游戏模式。 | None / RP / Race / CS / CS_Sur |
 | -maxCars:[value] | 服务器上允许存在的最大车辆数。<br />默认值：100 | 车辆数；0 = 无限制。 |
 | -maxCarsByPlayer:[value] | 每位玩家允许拥有的最大车辆数。<br />默认值：15 | 车辆数；0 = 无限制。 |
-| -maxVinylLayers:[数字] | 每辆车的贴花图层上限，含车身与玻璃。默认 1024。 | 1..4096；0 = 传输上限 4096 |
+| -maxVinylLayers:[数字] | 每辆车的车身贴花图层上限，默认 1024。整辆车的 CarXml 大小限制为 1 MiB。 | 1..4096；0 = 上限 4096 |
 | -CarSpawnTimeout:[value] | 同一玩家生成车辆的最短间隔。默认值：1000 毫秒。 | 整数毫秒；0 = 无延迟。 |
 | -maxNikLength:[value] | 服务器上允许的最大玩家昵称长度。<br />默认值：20 | 昵称长度；0 = 无限制。 |
 | -noChatEvents | 禁用服务器事件的聊天通知，目前包括玩家连接和断开连接的消息。 | - |

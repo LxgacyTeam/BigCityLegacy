@@ -285,6 +285,6 @@
   <ItemGroup><EmbeddedResource Include="src/BigCityLegacy/Resources/pluginmanager-icons/*.png" LogicalName="PluginManager.Icons.%(Filename)%(Extension)" /></ItemGroup>
   <Target Name="CopyPluginManagerPreloader" AfterTargets="Build">
     <Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(TargetDir)patchers" />
-	<Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(GameDir)\BepInEx\patchers" />
+	<Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(GameDir)\BepInEx\patchers" Condition="'$(CopyToPlugins)' == 'true'" />
   </Target>
 </Project>

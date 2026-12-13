@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Xml;
 using UnityEngine;
+using BigCityLegacy;
 
 internal static class LegacyServerVinylLimit
 {
@@ -18,10 +19,14 @@ internal static class LegacyServerVinylLimit
     }
     internal static int Count(string xml)
     {
+        if (string.IsNullOrEmpty(xml)) return 0;
+        if (LegacyCarXmlCodec.Utf8.GetByteCount(xml) > SvgVinylXml.DocumentBytes)
+            throw new InvalidDataException("Car XML exceeds 1 MiB.");
         if (string.IsNullOrWhiteSpace(xml)) return 0;
         XmlDocument doc = LegacyVinylPackCodec.ReadXml(xml);
         if (doc.DocumentElement == null || doc.DocumentElement.Name != "CarMat") throw new InvalidDataException("Expected CarMat XML.");
-        return doc.SelectNodes("/CarMat/CarPaint/Items/Item | /CarMat/EnhancedGlassPaint/Items/Item").Count;
+        SvgVinylXml.ReadAssets(doc.DocumentElement);
+        return doc.SelectNodes("/CarMat/CarPaint/Items/Item").Count;
     }
     internal static void Validate(string xml)
     {

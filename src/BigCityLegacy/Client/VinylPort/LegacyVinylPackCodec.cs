@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Xml;
+using BigCityLegacy;
 
 internal sealed class LegacyVinylPack
 {
@@ -19,7 +20,7 @@ internal sealed class LegacyVinylPackException : Exception
 
 internal static class LegacyVinylPackCodec
 {
-    internal const int CurrentVersion = 4;
+    internal const int CurrentVersion = 5;
     internal const string PartsNode = "EnhancedBodyPaint";
     internal const int MaxCharacters = 2 * 1024 * 1024;
     internal const int MaxLayers = 4096;
@@ -43,12 +44,13 @@ internal static class LegacyVinylPackCodec
 
     internal static LegacyVinylPack ReadFile(string path, string car)
     {
-        if (new FileInfo(path).Length > MaxCharacters * 4L) Fail("Size");
+        if (new FileInfo(path).Length > SvgVinylXml.DocumentBytes) Fail("Size");
         return Read(File.ReadAllText(path), car);
     }
 
     internal static LegacyVinylPack Read(string xml, string car)
     {
+        if (LegacyCarXmlCodec.Utf8.GetByteCount(xml) > SvgVinylXml.DocumentBytes) Fail("Size");
         XmlDocument document = ReadXml(xml);
         var root = document.DocumentElement;
         if (root == null || root.Name != "VinylPack") Fail("Root");
@@ -93,6 +95,18 @@ internal static class LegacyVinylPackCodec
                 result.PartCount++;
             }
         }
+        XmlElement glass = Single(root, "EnhancedGlassPaint", false);
+        if (number < 5 && (glass != null || root[SvgVinylXml.Node] != null)) Fail("UnsupportedVersion");
+        if (glass != null)
+        {
+            var glassItems = Single(glass, "Items", true);
+            foreach (XmlNode child in glassItems.ChildNodes)
+            {
+                if (!(child is XmlElement item) || item.Name != "Item") Fail("Items");
+                ValidateItem((XmlElement)child, result);
+            }
+        }
+        SvgVinylXml.ReadAssets(root);
         return result;
     }
 
@@ -203,9 +217,10 @@ internal static class LegacyVinylPackCodec
         if (save.DocumentElement == null || save.DocumentElement.Name != "CarMat") Fail("Root");
         var document = new XmlDocument { XmlResolver = null };
         XmlElement root = document.CreateElement("VinylPack");
-        root.SetAttribute("version", CurrentVersion.ToString(CultureInfo.InvariantCulture));
+        int version = save.DocumentElement[SvgVinylXml.Node] != null || save.DocumentElement["EnhancedGlassPaint"] != null ? CurrentVersion : 4;
+        root.SetAttribute("version", version.ToString(CultureInfo.InvariantCulture));
         root.SetAttribute("car", car); document.AppendChild(root);
-        foreach (string node in new[] { "CarPaint", "CarMaterial", PartsNode })
+        foreach (string node in new[] { "CarPaint", "CarMaterial", PartsNode, "EnhancedGlassPaint", SvgVinylXml.Node })
         {
             XmlElement element = Single(save.DocumentElement, node, node == "CarPaint");
             if (element != null) root.AppendChild(document.ImportNode(element, true));
@@ -220,6 +235,9 @@ internal static class LegacyVinylPackCodec
         if (root == null || root.Name != "CarMat" || root.HasAttribute("Name") &&
             !string.Equals(root.GetAttribute("Name"), pack.Car, StringComparison.OrdinalIgnoreCase)) Fail("Car");
         var copy = Read(pack.Document.OuterXml, pack.Car).Document.DocumentElement;
+        var importedSvg = SvgVinylXml.ReadAssets(copy);
+        var existingSvg = pack.Version < 5 && root[SvgVinylXml.Node] != null
+            ? SvgVinylXml.ReadAssets(root) : null;
         if (primitive != null)
         {
             if (primitive.Length == 0 || primitive == "ECT.Text" || primitive.StartsWith("ect.", StringComparison.Ordinal)) Fail("Primitive");
@@ -236,11 +254,16 @@ internal static class LegacyVinylPackCodec
                 }
         }
         Replace(root, copy["CarPaint"], "CarPaint");
+        if (pack.Version >= 5) Replace(root, copy["EnhancedGlassPaint"], "EnhancedGlassPaint");
+        SvgVinylXml.WriteAssets(root, id => importedSvg.TryGetValue(id, out var source) ||
+            existingSvg != null && existingSvg.TryGetValue(id, out source) ? source : null);
         if (copy["CarMaterial"] != null)
         {
             Replace(root, copy["CarMaterial"], "CarMaterial");
             Replace(root, copy[PartsNode], PartsNode);
         }
+        SvgVinylXml.ReadAssets(root);
+        if (LegacyCarXmlCodec.Utf8.GetByteCount(save.OuterXml) > SvgVinylXml.DocumentBytes) Fail("Size");
         return save;
     }
     private static void Replace(XmlElement root, XmlElement source, string name)
