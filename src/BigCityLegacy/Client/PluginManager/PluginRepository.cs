@@ -70,7 +70,18 @@ internal sealed class PluginRepository
         return new Uri(new Uri(Root), path).AbsoluteUri;
     }
 
-    internal async Task<byte[]> Get(string path, int maximum = 4194304, Action<long, long> progress = null, CancellationToken cancellation = default(CancellationToken))
+    internal Task<byte[]> Get(string path, int maximum = 4194304, Action<long, long> progress = null, CancellationToken cancellation = default(CancellationToken))
+    {
+        long last = 0;
+        Action<long,long> report = progress == null ? (Action<long,long>)null : (done,total) => {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (done != total && (now-last) < System.Diagnostics.Stopwatch.Frequency/10) return;
+            last=now;LegacyClientThread.Post(() => progress(done,total));
+        };
+        return Task.Run(() => GetCore(path,maximum,report,cancellation),cancellation);
+    }
+
+    private async Task<byte[]> GetCore(string path, int maximum = 4194304, Action<long, long> progress = null, CancellationToken cancellation = default(CancellationToken))
     {
         string location = Resolve(path);
         cancellation.ThrowIfCancellationRequested();
@@ -156,6 +167,9 @@ internal static class PluginManagerSettings
         UnityEngine.PlayerPrefs.Save();
     }
 
+    internal static bool ShowIncompatible { get => I("showIncompatible") != 0; set => S("showIncompatible", value ? 1 : 0); }
+    internal static string EmulatePlatform { get => T("emulatePlatform"); set => W("emulatePlatform", value); }
+    internal static string EmulateVersion { get => T("emulateVersion"); set => W("emulateVersion", value); }
     internal static bool Startup { get => I("startup") != 0; set => S("startup", value ? 1 : 0); }
     internal static bool Notify { get => I("notify") != 0; set => S("notify", value ? 1 : 0); }
     internal static bool Force { get => I("force") != 0; set => S("force", value ? 1 : 0); }

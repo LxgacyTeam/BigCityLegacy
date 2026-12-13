@@ -1,237 +1,524 @@
+[Русский](../../ru-RU/dev-docs/LegacySettingsMenuHelper_RU.md) | [English](../../en-US/dev-docs/LegacySettingsMenuHelper_EN.md) | [中文](../../zh-CN/dev-docs/LegacySettingsMenuHelper_ZH.md)
+
 # LegacySettingsMenuHelper
 
-`LegacySettingsMenuHelper` is a small helper for adding custom items to the original MadOut2 settings menu.
+This static API adds buttons, toggles, sliders, and choices to game settings. Types use the global namespace. Register/remove entries on the Unity thread. Use RegisterButton, RegisterToggle, RegisterSlider, and RegisterTextChoice directly; each accepts all layout parameters.
 
-The original game builds the settings menu from `MenuGroup` objects containing `MenuButton` descendants: `MenuSettingBool`, `MenuSettingSlider`, `MenuSettingText`, and similar entries. Their logic is usually tied to settings from `SettingsValues.User`: a setting initializes the UI element, and then receives new values through `SetValue`.
+## Common parameters
 
-The helper uses the same visual menu layer but does not require creating new nested classes inside `SettingsValues.User`. When the target `MenuGroup` appears, it:
+| Parameter | Default | Description |
+|---|---|---|
+| id | required | Globally unique ID; prefix with your plugin GUID. |
+| group | required | User, Render, Sound, Keyboard, JoyStick, TODO |
+| label | required | string or LegacyLocalizedText; localized labels follow language changes. |
+| sort | "middle" | top / middle / bottom |
+| width | null | full / half; defaults to half in Keyboard/JoyStick and full elsewhere. |
+| forcePosition | null | Vector2? from the content top-left; removes the row from automatic flow. |
+| forceWidth | null | Positive finite Canvas width; overrides width. |
+| position | legacy | The legacy Vector2 is ignored; use forcePosition for manual placement. |
 
-1. finds an existing element of a suitable type inside it;
-2. clones it as a visual template;
-3. keeps the original `MenuButton` / `MenuSetting*` behaviour enabled;
-4. sets `isSkipSaves = true` so the original logic does not search for the item in `SettingsValues.User`;
-5. connects a BigCityLegacy binding or callback to the clone through a small bridge component;
-6. registers the clone in `MenuGroup` so stock hover/pressed/selected visual states are preserved;
-7. places the element at the specified position or sibling index.
+Native rows without overrides keep their original order before managed entries. Registered rows and native rows with a matching override share top → middle → bottom sorting. Within the same sort rank, internal LegacyCustomSettings registrations precede external registrations; declaration order of the registration or first active override breaks remaining ties. An unspecified override sort uses middle or the value supplied by another active rule. Entries fill rows left-to-right and wrap; two half entries share a row. Manual positions do not reserve automatic-flow space; avoid overlaps yourself.
 
-Clicks are handled by the game's original `MenuPress` / `MenuButton` components. The helper only synchronizes the value between the original UI element and the custom binding. Because of that, buttons, toggles, and selection items look and highlight like standard menu elements.
+## Entry registration
 
-This makes it possible to quickly add menu items without manually building a Unity prefab and without patching the original `SettingsValues.User`.
+Each method returns the registered LegacySettingsMenuItem; you do not need to construct one. Every form also accepts LegacyLocalizedText in place of string label. Original binary signatures remain available.
 
-The `SettingsMenuPatches` patch calls the helper during `Awake`, `Start`, and `OnEnable` on `MenuGroup`, so items can be registered from a plugin's `Awake()` or from early module initialization.
+### `RegisterButton`
 
-## Quick example: PlayerPrefs toggle
-
-```csharp
-using UnityEngine;
-
-internal static class MySettings
-{
-    internal static void Register()
-    {
-        LegacySettingsMenuHelper.RegisterToggle(
-            id: "my_mod.debug_overlay",
-            group: "Render",
-            position: new Vector2(0f, -420f),
-            label: "Debug overlay",
-            binding: LegacyBoolSettingBinding.PlayerPrefs(
-                key: "MyMod.DebugOverlay",
-                defaultValue: false,
-                onChanged: value =>
-                {
-                    Debug.Log("Debug overlay: " + value);
-                }));
-    }
-}
-```
-
-Call:
+A button invokes action; it has no persisted value.
 
 ```csharp
-private void Awake()
-{
-    MySettings.Register();
-}
+LegacySettingsMenuItem RegisterButton(string id, string group, string label, Action action,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+LegacySettingsMenuItem RegisterButton(string id, string group, Vector2 position, string label, Action action,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
 ```
-
-The value is stored in:
-
-```text
-PlayerPrefs["MyMod.DebugOverlay"] = 0 / 1
-```
-
-## Quick example: PlayerPrefs slider
-
-```csharp
-using UnityEngine;
-
-internal static class MySettings
-{
-    internal static void RegisterVolumeSlider()
-    {
-        LegacySettingsMenuHelper.RegisterSlider(
-            id: "my_mod.music_volume",
-            group: "Sound",
-            position: new Vector2(0f, -460f),
-            label: "Custom music volume",
-            binding: LegacyFloatSettingBinding.PlayerPrefs(
-                key: "MyMod.MusicVolume",
-                defaultValue: 0.75f,
-                min: 0f,
-                max: 1f,
-                wholeNumbers: false,
-                format: "0.00",
-                onChanged: value =>
-                {
-                    AudioListener.volume = value;
-                }));
-    }
-}
-```
-
-The value is stored in:
-
-```text
-PlayerPrefs["MyMod.MusicVolume"] = float
-```
-
-## Button
-
-A button does not store a setting. It simply executes an action.
 
 ```csharp
 LegacySettingsMenuHelper.RegisterButton(
-    id: "my_mod.open_folder",
-    group: "User",
-    position: new Vector2(0f, -500f),
-    label: "Open BigCityLegacy folder",
-    action: () =>
-    {
-        Application.OpenURL(Application.dataPath + "/../BepInEx/plugins/BigCityLegacy");
-    });
+    "com.example.sample.open", "User", "Open panel", OpenPanel,
+    sort: "bottom", width: "half");
 ```
 
-## TextChoice
+### `RegisterToggle`
 
-`TextChoice` works as an item that cycles through several string values when clicked. It is closest to the original `MenuSettingText`.
+A toggle reads/writes bool through its binding.
+
+```csharp
+LegacySettingsMenuItem RegisterToggle(string id, string group, string label, LegacyBoolSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+LegacySettingsMenuItem RegisterToggle(string id, string group, Vector2 position, string label, LegacyBoolSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+```
+
+```csharp
+LegacySettingsMenuHelper.RegisterToggle(
+    "com.example.sample.hints", "User", "Hints",
+    LegacyBoolSettingBinding.PlayerPrefs("Sample.Hints", true),
+    sort: "top", width: "half");
+```
+
+### `RegisterSlider`
+
+A slider uses its binding range and formatting.
+
+```csharp
+LegacySettingsMenuItem RegisterSlider(string id, string group, string label, LegacyFloatSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+LegacySettingsMenuItem RegisterSlider(string id, string group, Vector2 position, string label, LegacyFloatSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+```
+
+```csharp
+LegacySettingsMenuHelper.RegisterSlider(
+    "com.example.sample.volume", "Sound", "Volume",
+    LegacyFloatSettingBinding.PlayerPrefs("Sample.Volume", 0.5f, 0f, 1f),
+    width: "full", forceWidth: 600f);
+```
+
+### `RegisterTextChoice`
+
+A choice cycles through binding values.
+
+```csharp
+LegacySettingsMenuItem RegisterTextChoice(string id, string group, string label, LegacyTextChoiceSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+LegacySettingsMenuItem RegisterTextChoice(string id, string group, Vector2 position, string label, LegacyTextChoiceSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+```
 
 ```csharp
 LegacySettingsMenuHelper.RegisterTextChoice(
-    id: "my_mod.log_level",
-    group: "User",
-    position: new Vector2(0f, -540f),
-    label: "Log level",
-    binding: LegacyTextChoiceSettingBinding.PlayerPrefs(
-        key: "MyMod.LogLevel",
-        defaultValue: "Normal",
-        values: new[] { "Quiet", "Normal", "Verbose" },
-        onChanged: value =>
-        {
-            Debug.Log("Log level changed: " + value);
-        }));
+    "com.example.sample.mode", "User", "Mode",
+    LegacyTextChoiceSettingBinding.PlayerPrefsIndex("Sample.Mode", 0, new[] { "Basic", "Advanced" }),
+    sort: "middle", width: "half");
 ```
 
-## Advanced registration
 
-For more control, you can create a `LegacySettingsMenuItem` manually:
+[Buildable examples of every registration form](../../en-US/dev-docs/examples/PluginApi/SettingsRegistrationExample.cs).
+
+## Localized and legacy calls
 
 ```csharp
-LegacySettingsMenuHelper.Register(new LegacySettingsMenuItem
-{
-    Id = "my_mod.precise_item",
-    Group = "Render",
-    GroupMatchMode = LegacySettingsGroupMatchMode.NameContains,
-    Type = LegacySettingsMenuItemType.Toggle,
-    Label = "Precise item",
-    Tooltip = "Optional hint",
-    UseAnchoredPosition = true,
-    AnchoredPosition = new Vector2(0f, -600f),
-    Size = new Vector2(480f, 48f),
-    SiblingIndex = -1,
-    IgnoreUnityLayout = true,
-    TemplateNameContains = "TargetFPS",
-    BoolBinding = LegacyBoolSettingBinding.PlayerPrefs("MyMod.PreciseItem", false),
-    OnCreated = go =>
-    {
-        Debug.Log("Created settings item: " + go.name);
-    }
-});
+LegacySettingsMenuHelper.RegisterButton(
+    "com.example.sample.info", "User", new LegacyLocalizedText("Info", "Информация"), OpenPanel,
+    sort: "bottom", width: "full");
+
+LegacySettingsMenuHelper.RegisterTextChoice(
+    "com.example.sample.mode", "User", position: Vector2.zero,
+    label: new LegacyLocalizedText("Mode", "Режим"),
+    binding: LegacyTextChoiceSettingBinding.PlayerPrefsIndex("Sample.Mode", 0, new[] { "A", "B" }),
+    sort: "top", width: "half", forcePosition: new Vector2(0, -120), forceWidth: 360);
 ```
 
-### Group
 
-`Group` is matched against the `MenuGroup` name or the full object path in the scene. By default, `NameContains` is used: specifying a part of the group name is enough.
+## Value bindings
 
-Standard groups in the original settings menu:
+A binding separates values from UI: Get reads, Set writes, OnChanged runs after writing. Use PlayerPrefs factories or custom delegates for BepInEx ConfigEntry.
 
-```text
-User
-Render
-Sound
-Keyboard
-JoyStick
-TODO
-```
 
-### TemplateNameContains
+## LegacyBoolSettingBinding
 
-Normally, the helper chooses a template automatically:
+| Field | Purpose |
+|---|---|
+| Get / Set / OnChanged | Func<bool> / Action<bool> / Action<bool> |
+| OnText / OffText | Explicit labels override localized labels. |
+| OnLocalizedText / OffLocalizedText | LegacyLocalizedText |
 
-```text
-Toggle     -> MenuSettingBool
-Slider     -> MenuSettingSlider
-TextChoice -> MenuSettingText
-Button     -> MenuButtonEvent
-```
 
-If a specific group has several similar elements, you can specify `TemplateNameContains` to clone a specific item.
+### `PlayerPrefs(string key, bool defaultValue, Action<bool> onChanged = null)`
 
-`Button` uses only the original `MenuButtonEvent`. If the group has no `MenuButtonEvent`, the item is skipped with a warning instead of creating an incorrect entry.
-
-## Hiding existing items
-
-Existing original settings menu items can be hidden with:
+Creates a bool binding persisted in PlayerPrefs.
 
 ```csharp
-LegacySettingsMenuHelper.HideStockItem(group, objectName);
+var toggle = LegacyBoolSettingBinding.PlayerPrefs("Sample.Hints", true, value => Debug.Log(value));
 ```
 
-`objectName` is the name of the object in the Unity scene. Settings menu items can be found under `MenuEsc/Root/Setting`.
 
-Example: hiding the total volume slider:
+### `Read()`
+
+Calls Get; returns false if absent.
 
 ```csharp
-LegacySettingsMenuHelper.HideStockItem("Sound", "Sound_Total");
+bool value = toggle.Read();
 ```
 
-> [!WARNING]
-> Items should be hidden **strictly after** all custom items are registered, because a hidden item effectively disappears from the scene and can no longer be cloned. Otherwise, registration can fail.
 
-## Important limitations
+### `Write(bool value)`
 
-The helper deliberately does not try to modify `SettingsValues.User` directly. Instead, clones use `isSkipSaves`, and values are mirrored into a binding. For modular code, it is safer to have your own binding over `PlayerPrefs`, a config file, or runtime fields.
-
-The slider uses the original `MenuSettingSlider` and its `SliderRoot`. For float values, the helper maps the custom range to the internal `0..SliderSteps` scale; by default, `SliderSteps = 100`. If needed, you can specify a different resolution:
+Calls Set and OnChanged.
 
 ```csharp
-LegacyFloatSettingBinding binding = LegacyFloatSettingBinding.PlayerPrefs(
-    key: "MyMod.Value",
-    defaultValue: 0.5f,
-    min: 0f,
-    max: 1f);
-binding.SliderSteps = 200;
-
-LegacySettingsMenuHelper.RegisterSlider(
-    id: "my_mod.value",
-    group: "Render",
-    position: new Vector2(0f, -460f),
-    label: "My value",
-    binding: binding);
+toggle.Write(false);
 ```
 
-The helper also does not create UI from scratch. It clones existing menu items, so the appearance automatically matches the original game menu. If the selected group has no suitable template, the item is skipped with a warning in the log.
 
-For large optional features, it is better to register items from a separate module/plugin.
+### `Format(bool value)`
+
+Returns the on/off label.
+
+```csharp
+string label = toggle.Format(toggle.Read());
+```
+
+
+## LegacyFloatSettingBinding
+
+| Field | Purpose |
+|---|---|
+| Get / Set / OnChanged | Func<float> / Action<float> / Action<float> |
+| Min / Max | 0f / 1f |
+| WholeNumbers | false |
+| Format | "0.##" |
+| SliderSteps | Slider resolution; default 100 steps. |
+
+
+### `PlayerPrefs(key, defaultValue, min, max, wholeNumbers = false, format = "0.##", onChanged = null)`
+
+Creates a float binding persisted in PlayerPrefs.
+
+```csharp
+var slider = LegacyFloatSettingBinding.PlayerPrefs("Sample.Size", 5, 1, 10, wholeNumbers: true);
+```
+
+
+### `Read()`
+
+Reads and clamps to Min..Max.
+
+```csharp
+float value = slider.Read();
+```
+
+
+### `Write(float value)`
+
+Clamps, rounds when WholeNumbers, then calls Set and OnChanged.
+
+```csharp
+slider.Write(8f);
+```
+
+
+### `FormatValue(float value)`
+
+Formats a number; WholeNumbers produces integer text.
+
+```csharp
+string label = slider.FormatValue(slider.Read());
+```
+
+
+## LegacyTextChoiceSettingBinding
+
+| Field | Purpose |
+|---|---|
+| Values | string[] |
+| LocalizedValues | LegacyLocalizedText[] |
+| Get / Set / OnChanged | Func<string> / Action<string> / Action<string> |
+| GetIndex / SetIndex / OnIndexChanged | Func<int> / Action<int> / Action<int> |
+Values contains stable values; LocalizedValues contains labels. Localized string storage uses English as the stable value, falling back to Russian. Do not persist translated labels yourself. Index bindings store the selected index.
+
+
+### `PlayerPrefs(key, string defaultValue, string[] values, Action<string> onChanged = null)`
+
+Persists the selected value as a string.
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefs("Sample.Mode", "Basic", new[] { "Basic", "Advanced" });
+```
+
+
+### `PlayerPrefs(key, string defaultValue, LegacyLocalizedText[] values, Action<string> onChanged = null)`
+
+String storage with localized labels.
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefs("Sample.Mode", "Basic", new[] {
+    new LegacyLocalizedText("Basic", "Простой"), new LegacyLocalizedText("Advanced", "Расширенный") });
+```
+
+
+### `PlayerPrefs(key, int defaultIndex, string[] values, Action<int> onChanged = null)`
+
+Alias of PlayerPrefsIndex with string labels.
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefs("Sample.Mode", 0, new[] { "Basic", "Advanced" });
+```
+
+
+### `PlayerPrefs(key, int defaultIndex, LegacyLocalizedText[] values, Action<int> onChanged = null)`
+
+Localized alias of PlayerPrefsIndex.
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefs("Sample.Mode", 0, new[] { new LegacyLocalizedText("Basic", "Простой") });
+```
+
+
+### `PlayerPrefsIndex(key, int defaultIndex, string[] values, Action<int> onChanged = null)`
+
+Persists the index in PlayerPrefs, clamped to list bounds.
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefsIndex("Sample.Mode", 0, new[] { "Basic", "Advanced" });
+```
+
+
+### `PlayerPrefsIndex(key, int defaultIndex, LegacyLocalizedText[] values, Action<int> onChanged = null)`
+
+Index storage with localized labels.
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefsIndex("Sample.Mode", 0, new[] { new LegacyLocalizedText("Basic", "Простой") });
+```
+
+
+### `GetDisplayValues()`
+
+Returns display labels for the current language.
+
+```csharp
+string[] labels = choice.GetDisplayValues();
+```
+
+
+### `Read()`
+
+Returns the current display label.
+
+```csharp
+string label = choice.Read();
+```
+
+
+### `ReadIndex()`
+
+Returns the selected index; unknown values fall back to 0.
+
+```csharp
+int index = choice.ReadIndex();
+```
+
+
+### `Write(string value)`
+
+Finds a label/stable value and calls WriteIndex; unknown values go directly to Set/OnChanged.
+
+```csharp
+choice.Write("Advanced");
+```
+
+
+### `WriteIndex(int index)`
+
+Clamps the index and invokes index/string setters with the corresponding callbacks.
+
+```csharp
+choice.WriteIndex(1);
+```
+
+
+## Custom persistence
+
+```csharp
+var option = Config.Bind("UI", "Hints", true);
+var binding = new LegacyBoolSettingBinding {
+    Get = () => option.Value,
+    Set = value => option.Value = value,
+    OnChanged = value => Logger.LogInfo(value)
+};
+LegacySettingsMenuHelper.RegisterToggle("com.example.sample.hints", "User", "Hints", binding);
+```
+
+
+## Native row overrides
+
+
+
+
+### `OverrideStockItem(group, objectName, width = null, forceWidth = null, sort = null, forcePosition = null, groupMatchMode = NameContains, nameMatchMode = NameContains)`
+
+Returns an IDisposable layout override. Any matching rule, including a width-only override, includes the native row in shared sorting with Register* entries. Null leaves a property unchanged; later matching rules replace only supplied properties. Declaration order comes from the first active matching override. Disposal restores prior rules; removing the last override returns the row to its original place among native rows before the managed list.
+
+```csharp
+LegacySettingsMenuHelper.RegisterButton(
+    "com.example.sample.render", "Render", "My option", OpenPanel, sort: "top");
+var rule = LegacySettingsMenuHelper.OverrideStockItem(
+    "Render", "Shadow", width: "half", sort: "bottom");
+rule.Dispose();
+```
+
+
+### `OverrideStockItemAnyGroup(objectName, width = null, forceWidth = null, sort = null, forcePosition = null)`
+
+The same override across all categories.
+
+```csharp
+var rule = LegacySettingsMenuHelper.OverrideStockItemAnyGroup("Shadow", sort: "bottom");
+rule.Dispose();
+```
+
+
+### `OverrideStockItemWidth(group, objectName, width = null, forceWidth = null, groupMatchMode = NameContains, nameMatchMode = NameContains)`
+
+Compatible width-only convenience form.
+
+```csharp
+var rule = LegacySettingsMenuHelper.OverrideStockItemWidth("Render", "Shadow", forceWidth: 360);
+rule.Dispose();
+```
+
+
+### `OverrideStockItemWidthAnyGroup(objectName, width = null, forceWidth = null)`
+
+Width-only override across categories.
+
+```csharp
+var rule = LegacySettingsMenuHelper.OverrideStockItemWidthAnyGroup("Shadow", width: "half");
+rule.Dispose();
+```
+
+
+## Target matching
+
+| Enum | Values |
+|---|---|
+| LegacySettingsGroupMatchMode | NameContains, NameEquals, PathContains, PathEquals |
+| LegacySettingsStockItemNameMatchMode | NameEquals, NameContains |
+Matching ignores case. JoyGroup aliases JoyStick. A null group in overrides/hiding matches any category. Use NameEquals for exact matching. Overrides default to substring matching; hiding defaults to exact object names.
+
+
+## Hiding native items
+
+
+
+
+### `HideStockItem(string objectName)`
+
+Registers exact-name hiding across categories; returns LegacySettingsHiddenStockItem.
+
+```csharp
+LegacySettingsMenuHelper.HideStockItem("NativeOption");
+```
+
+
+### `HideStockItem(string group, string objectName)`
+
+Hides in the specified category.
+
+```csharp
+LegacySettingsMenuHelper.HideStockItem("TODO", "NativeOption");
+```
+
+
+### `HideStockItem(group, objectName, LegacySettingsGroupMatchMode groupMatchMode)`
+
+Hides using an explicit category matching mode.
+
+```csharp
+LegacySettingsMenuHelper.HideStockItem("TODO", "NativeOption", LegacySettingsGroupMatchMode.NameEquals);
+```
+
+
+### `RegisterHiddenStockItem(LegacySettingsHiddenStockItem item)`
+
+Registers a rule with Group, ObjectName, GroupMatchMode, and NameMatchMode. Empty ObjectName is rejected.
+
+```csharp
+var rule = new LegacySettingsHiddenStockItem { Group="TODO", ObjectName="Native", NameMatchMode=LegacySettingsStockItemNameMatchMode.NameContains };
+rule.Validate();
+LegacySettingsMenuHelper.RegisterHiddenStockItem(rule);
+```
+
+
+### `UnhideStockItem(string group, string objectName)`
+
+Removes matching rules; it does not reactivate already hidden objects. Recreate the menu to restore them.
+
+```csharp
+LegacySettingsMenuHelper.UnhideStockItem("TODO", "NativeOption");
+```
+
+
+### `ClearHiddenStockItems()`
+
+Removes all hide rules; this global call affects other plugins.
+
+```csharp
+LegacySettingsMenuHelper.ClearHiddenStockItems();
+```
+
+
+## Registration management
+
+
+
+
+### `Unregister(string id)`
+
+Removes the definition and instantiated rows for this ID. Use during plugin teardown.
+
+```csharp
+LegacySettingsMenuHelper.Unregister("com.example.sample.hints");
+```
+
+
+### `ClearRegisteredItems()`
+
+Clears global definitions and creation cache, without destroying existing rows. Plugins should Unregister their own IDs.
+
+```csharp
+LegacySettingsMenuHelper.ClearRegisteredItems();
+```
+
+
+### `Register(LegacySettingsMenuItem item)`
+
+Low-level registration of a prebuilt definition; validation precedes insertion. Use the Register* methods above for normal UI.
+
+```csharp
+LegacySettingsMenuHelper.Register(definition);
+```
+
+
+## Additional definition fields
+
+| Field | Purpose |
+|---|---|
+| Id / Group / Type / Label / LocalizedLabel | Identity, target, type, and label. Type: Button, Toggle, Slider, TextChoice. |
+| GroupMatchMode | LegacySettingsGroupMatchMode |
+| Sort / Width / ForcePosition / ForceWidth | Same parameters as Register*. |
+| ButtonAction / BoolBinding / FloatBinding / TextChoiceBinding | Action/binding matching the type. |
+| OnCreated | Action<GameObject> |
+| Tooltip / TemplateNameContains | Tooltip and template filter. |
+| Size / SiblingIndex / IgnoreUnityLayout | Initial size, sibling index, and manual Unity layout flag. Automatic layout controls current width/position. |
+| AnchoredPosition / UseAnchoredPosition | Compatibility fields; do not set automatic-layout positions. |
+
+```csharp
+var item = LegacySettingsMenuHelper.RegisterButton(
+    "com.example.sample.info", "User", "Info", OpenPanel, width: "half");
+item.OnCreated = go => Logger.LogInfo(go.name);
+item.Validate();
+```
+Validate() checks ID, group, required bindings, and layout arguments. Static registrations are not automatically context-owned.
+
+
+## Diagnostics and language
+
+| Property | Description |
+|---|---|
+| DebugLogging | Enables settings group logging. |
+| CurrentLanguageCode | Current language via LegacyLocalizer. |
+| IsRussianLanguage | Whether Russian is selected. |
+
+```csharp
+LegacySettingsMenuHelper.DebugLogging = true;
+string language = LegacySettingsMenuHelper.CurrentLanguageCode;
+bool russian = LegacySettingsMenuHelper.IsRussianLanguage;
+```
 
 ---
-[Developer documentation](README.md).
+
+[API index](README.md)

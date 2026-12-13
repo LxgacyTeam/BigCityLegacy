@@ -140,6 +140,44 @@ internal static class CsPatches
     }
 
     [HarmonyPatch(typeof(Net_CS), "SpawnEvent")]
+    [HarmonyPrefix]
+    private static void BalanceTeamsBeforeSpawn(Net_CS __instance)
+    {
+        if (!NetManager.isServer || __instance.isSurvivalMode ||
+            __instance.state != Net_BaseEvent.CurState.Spawn_AfterLobby) return;
+
+        var cops = new List<Net_CS.CsBasePlayer>();
+        var bandits = new List<Net_CS.CsBasePlayer>();
+        foreach (var member in __instance.players)
+        {
+            if (!(member is Net_CS.CsBasePlayer player) || !player.input || !player.input.netConnect) continue;
+            if (player.data.commandID == 1) cops.Add(player);
+            else if (player.data.commandID == 2) bandits.Add(player);
+        }
+
+        foreach (var member in __instance.players)
+        {
+            if (!(member is Net_CS.CsBasePlayer player) || !player.input || !player.input.netConnect ||
+                player.data.commandID == 1 || player.data.commandID == 2) continue;
+            bool joinCops = cops.Count <= bandits.Count;
+            (joinCops ? cops : bandits).Add(player);
+            SetStartingTeam(__instance, player, joinCops ? (short)1 : (short)2);
+        }
+
+        var larger = cops.Count >= bandits.Count ? cops : bandits;
+        int moves = Mathf.Abs(cops.Count - bandits.Count) / 2;
+        short destination = cops.Count > bandits.Count ? (short)2 : (short)1;
+        for (int i = 0; i < moves; i++)
+            SetStartingTeam(__instance, larger[larger.Count - 1 - i], destination);
+    }
+
+    private static void SetStartingTeam(Net_CS match, Net_CS.CsBasePlayer player, short team)
+    {
+        player.data.commandID = team;
+        match.CallRpc_ChangeJSon(player.id, player.GetInitData());
+    }
+
+    [HarmonyPatch(typeof(Net_CS), "SpawnEvent")]
     [HarmonyPostfix]
     private static void Net_CS_SpawnEvent_Postfix(Net_CS __instance)
     {

@@ -1,10 +1,11 @@
-﻿using System.Reflection;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
 using BigCityLegacy.UI;
 
 [BepInPlugin(PluginGuid, PluginName, VersionInfo.ModVersion)]
+[BigCityLegacy.Api.LegacyPluginApi(1, BigCityLegacy.Api.LegacyPluginFeatureLevel.ClientOptional)]
 public sealed class BigCityLegacyPlugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.bigcitylegacy.baseplugin";
@@ -22,6 +23,7 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
     {
         Log = Logger;
         Instance = this;
+        LegacyPluginApiHost.Initialize();
         LegacyUI.ScaleSettings.BaseScale = 1.1f;
         LegacyUI.ScaleSettings.MinScale = 0.8f;
 
@@ -53,6 +55,8 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
                 LegacyOnlineProtocol.Apply();
                 _serverProcess = LegacyCommandLine.HasServerArg();
                 LegacyCsDiagnostics.Initialize();
+                LegacyPluginApiHost.CreateInternal(this);
+                LegacyNativeUINetwork.Initialize();
 
                 if (_serverProcess)
                 {
@@ -70,6 +74,7 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
                 // Do not instantiate/register client-only systems on a dedicated server.
                 if (!_serverProcess)
                 {
+                    LegacyCarBundles.Plugin.Initialize(gameObject);
                     LegacyRuntimeStamp.Begin();
                     LegacyClientUI.Initialize(gameObject);
                     LegacyClientThread.Initialize();
@@ -77,7 +82,11 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
                     gameObject.AddComponent<LegacyAlertUI>();
                     LegacyRemoteLook.Configure(Config);
                     LegacyCustomSettings.Register();
+                    LegacyDisplayPatches.Start();
                     LegacyPluginManager.Initialize(gameObject);
+                    LegacyNativeUI.Initialize();
+                    LegacyHotkeys.Initialize();
+                    gameObject.AddComponent<LegacyNativeUIDraw>();
                     gameObject.AddComponent<PluginManagerMenuButtons>();
                     LegacyPublicMirror.Start(this);
                 }
@@ -104,6 +113,8 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
 
     private void Update()
     {
+        LegacyPluginApiHost.Tick();
+        LegacyNativeUINetwork.Tick();
         LegacyPluginNetwork.Tick();
         if (!_serverProcess) { LegacyWelcomeClient.Tick(); LegacyPlayerProperties.TickClient(); }
         LegacyCsDiagnostics.Tick();
@@ -115,6 +126,10 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
             return;
         }
 
+        LegacyNativeUI.Tick();
+        LegacyBorderlessWindow.Tick();
+        LegacyQuickMap.Tick();
+        if (LegacyCompatibility.IsFullMode) LegacyGroundRecovery.Tick();
         LegacyHotkeys.Update();
         LegacyHudToggle.Tick();
         LegacyGarageVinylButton.Ensure();
@@ -123,11 +138,13 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
 
     private void OnDestroy()
     {
+        LegacyPluginApiHost.Shutdown();
         if (Harmony != null)
         {
             Harmony.UnpatchSelf();
             Harmony = null;
         }
+        LegacyDisplayPatches.Stop();
         LegacyClientUI.Shutdown();
         LegacyServerLog.Shutdown();
         LegacyCsDiagnostics.Shutdown();

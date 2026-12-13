@@ -72,8 +72,10 @@ internal sealed partial class LegacyPluginManager
         hiddenMenu.Clear();
     }
 
+    private bool nativeControls;
     void OpenSettings(LegacyPluginMenuRegistration registration = null)
     {
+        nativeControls = false;
         pluginSettings = registration;
         settingsWindow.Title = registration?.Title ?? L("Plugin Manager settings", "Настройки менеджера плагинов");
         var size = LegacyUI.VirtualScreenSize;
@@ -104,6 +106,7 @@ internal sealed partial class LegacyPluginManager
             {
                 startup.HandlePopupInput();
                 buttonPosition.HandlePopupInput();
+                emulatePlatform.HandlePopupInput();
             }
 
             window.Draw(Draw);
@@ -114,29 +117,59 @@ internal sealed partial class LegacyPluginManager
                     settingsScroll.ShowHorizontalScrollbar = false;
                     settingsScroll.Draw(c =>
                     {
-                        if (pluginSettings?.DrawSettings != null)
+                        if (pluginSettings != null)
                         {
                             try
                             {
-                                pluginSettings.DrawSettings(new LegacyPluginMenuContext { PluginGuid = pluginSettings.Guid, Area = new Rect(c.x, c.y, c.width, 400) });
+                                bool hasSettings=pluginSettings.DrawSettings!=null||LegacyNativeUI.Settings.ContainsKey(pluginSettings.Guid);
+                                bool hasControls=LegacyNativeUI.HasControls(pluginSettings.Guid);
+                                bool tabs=hasSettings&&hasControls;
+                                if(!tabs)nativeControls=hasControls;
+                                if(tabs){
+                                    if(LegacyUI.Button(new Rect(c.x,c.y,c.width/2,30),L("Settings","Настройки")))nativeControls=false;
+                                    if(LegacyUI.Button(new Rect(c.x+c.width/2,c.y,c.width/2,30),L("Controls","Управление")))nativeControls=true;
+                                }
+                                var body=new Rect(c.x,c.y+(tabs?40:0),c.width,Mathf.Max(400,c.height-(tabs?40:0)));
+                                if(nativeControls)LegacyNativeUI.DrawControls(pluginSettings.Guid,body);
+                                else if(LegacyNativeUI.Settings.TryGetValue(pluginSettings.Guid,out var draw))draw(new LegacyPluginMenuContext {PluginGuid=pluginSettings.Guid,Area=body});
+                                else pluginSettings.DrawSettings?.Invoke(new LegacyPluginMenuContext {PluginGuid=pluginSettings.Guid,Area=body});
                             }
                             catch (Exception e)
                             {
                                 status = e.Message;
                             }
                         }
-                        else
+                        else {
                             Settings(c);
+
+                        }
                     });
                 });
             if (settingsWindow.Enabled)
             {
                 startup.DrawPopup();
                 buttonPosition.DrawPopup();
+                emulatePlatform.DrawPopup();
             }
 
             tips.Draw();
         }
+    }
+
+    private static float DrawWarning(Rect bounds, string message)
+    {
+        var style = new GUIStyle(LegacyUI.Styles.Label)
+        {
+            wordWrap = true,
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(10, 10, 4, 4)
+        };
+        style.normal.textColor = new Color(1f, .8f, .8f);
+        bounds.height = Mathf.Max(28f, style.CalcHeight(new GUIContent(message), bounds.width));
+        UnityEngine.GUI.DrawTexture(bounds, Texture2D.whiteTexture, ScaleMode.StretchToFill, true,
+            0f, new Color(.52f, .09f, .09f, .95f), 0f, 0f);
+        LegacyUI.StyledLabel(bounds, message, style);
+        return bounds.height + 5;
     }
 
     bool HasSidebar => tab == 4 ? transfers.Count > 0 : selected != null || selectedInstalled != null;
@@ -153,7 +186,7 @@ internal sealed partial class LegacyPluginManager
         };
         int[] counts =
         {
-            catalog?.Plugins.Count ?? 0,
+            CatalogRows().Count(),
             installed.Count,
             Updates().Count()
         };
@@ -222,8 +255,38 @@ internal sealed partial class LegacyPluginManager
             y += 34;
         }
 
+        if (tab == 0 || tab == 1)
+        {
+            string[] labels =
+            {
+                L("All", "Все"),
+                L("Plugins", "Плагины"),
+                L("Vehicles", "Транспорт")
+            };
+            string[] ci =
+            {
+                "category-all",
+                "category-plugins",
+                "category-cars"
+            };
+            for (int c = 0; c < 3; c++)
+                if (IB(new Rect(a.x + c * 160, y, 160, 30), ci[c], labels[c], LegacyUI.Styles.Tab, category == c))
+                    category = c;
+            y += 38;
+        }
+
         float width = sidebar && HasSidebar ? a.width * .62f : a.width;
-        var body = new Rect(a.x, y, width, a.yMax - y - 30);
+        if (tab != 4)
+        {
+            var update = LegacyUpdateChecker.LatestAvailableUpdate;
+            if (update != null)
+                y += DrawWarning(new Rect(a.x, y, width, 0),
+                    L("Update BigCityLegacy to version ", "Обновите BigCityLegacy до версии ") + update.LatestVersion);
+            if (repositoryUnavailable)
+                y += DrawWarning(new Rect(a.x, y, width, 0),
+                    L("Could not load the plugin repository.", "Не удалось загрузить список плагинов из репозитория."));
+        }
+        var body = new Rect(a.x, y, width, Mathf.Max(0, a.yMax - y - 30));
         if (tab == 4)
             QueueList(body);
         else
@@ -273,7 +336,7 @@ internal sealed partial class LegacyPluginManager
         {
             float y = c.y;
             if (tab == 1)
-                foreach (var item in installed)
+                foreach (var item in installed.Where(x => (category == 0 || (category == 2) == x.IsVehicle) && (PluginManagerSettings.ShowIncompatible || x.Manifest == null || Compatible(x.Manifest.Platforms,x.Manifest.MinimumBclVersion))))
                 {
                     using (LegacyUI.DisabledScope(busy))
                         if (TableRow(new Rect(c.x, y, c.width - actions - 8, 30), item.Name, item.Manifest?.Author ?? "—", item.Version, null, selectedInstalled == item))
@@ -292,14 +355,15 @@ internal sealed partial class LegacyPluginManager
                             Run(() => Remove(item));
                     }
 
+                    if(item.Manifest!=null&&!Compatible(item.Manifest.Platforms,item.Manifest.MinimumBclVersion,item.Manifest.ApiProtocolVersion))GUI.DrawTexture(new Rect(c.xMax-actions-28,y+5,20,20),Icon("incompatible"),ScaleMode.ScaleToFit);
                     y += 34;
                 }
             else
-                foreach (var row in (tab == 2 ? Updates() : (IEnumerable<LegacyPluginCatalogEntry>)(catalog?.Plugins ?? new List<LegacyPluginCatalogEntry>())).ToArray())
+                foreach (var row in (tab == 2 ? Updates() : CatalogRows()).ToArray())
                 {
                     var local = installed.FirstOrDefault(i => i.Guid == row.Guid);
-                    bool compatible = row.Platforms.Contains("universal") || row.Platforms.Contains(Platform);
-                    using (LegacyUI.DisabledScope(busy || !compatible))
+                    bool compatible = Compatible(row.Platforms, row.MinimumBclVersion, row.ApiProtocolVersion);
+                    using (LegacyUI.DisabledScope(busy))
                     {
                         if (TableRow(new Rect(c.x, y, c.width - actions, 30), row.Name, row.Author, tab == 2 ? local?.Version : row.Version, tab == 2 ? row.Version : null, selected?.Guid == row.Guid))
                         {
@@ -308,7 +372,7 @@ internal sealed partial class LegacyPluginManager
                             Run(() => Select(row, local));
                         }
 
-                        if (tab == 2 && IB(new Rect(c.xMax - 105, y, 105, 30), "install", L("Update", "Обновить"), LegacyUI.Styles.GreenButton))
+                        if (tab == 2 && compatible && IB(new Rect(c.xMax - 105, y, 105, 30), "install", L("Update", "Обновить"), LegacyUI.Styles.GreenButton))
                             Run(async () =>
                             {
                                 await Select(row, local);
@@ -316,7 +380,9 @@ internal sealed partial class LegacyPluginManager
                             });
                     }
 
-                    if (tab == 0 && local != null)
+                    if (!compatible)
+                        GUI.DrawTexture(new Rect(c.xMax - 27, y + 5, 20, 20), Icon("incompatible"), ScaleMode.ScaleToFit);
+                    if (compatible && tab == 0 && local != null)
                         GUI.DrawTexture(new Rect(c.xMax - 27, y + 5, 20, 20), Icon(Newer(row.Version, local.Version) ? "tab-updates" : "installed"), ScaleMode.ScaleToFit);
                     y += 34;
                 }
@@ -371,6 +437,9 @@ internal sealed partial class LegacyPluginManager
                 y += 54;
             }
 
+            if(!string.IsNullOrWhiteSpace(manifest?.MinimumBclVersion)){LegacyUI.Label(new Rect(c.x+12,y,c.width-24,24),L("Requires BCL: ","Требуется BCL: ")+manifest.MinimumBclVersion);y+=28;}
+            if (!string.IsNullOrEmpty(manifest?.FeatureLevel)) { LegacyUI.Label(new Rect(c.x+12,y,c.width-24,24), L("Feature level: ","Уровень взаимодействия: ")+manifest.FeatureLevel); y+=28; }
+            if (manifest?.ApiProtocolVersion != null) { LegacyUI.Label(new Rect(c.x+12,y,c.width-24,24), "API: "+manifest.ApiProtocolVersion+" | "+L("Plugin protocol: ","Протокол плагина: ")+(manifest.PluginProtocolVersion?.ToString() ?? "—")); y+=28; }
             LegacyUI.Label(new Rect(c.x + 12, y, c.width - 24, 24), "GUID: " + (manifest?.Guid ?? item?.Guid));
             y += 34;
             using (LegacyUI.DisabledScope(busy))
@@ -387,7 +456,7 @@ internal sealed partial class LegacyPluginManager
     {
         bool update = tab == 2 && manifest != null, force = false;
         LegacyPluginMenuRegistration registration = null;
-        bool apiSettings = item != null && LegacyPluginMenus.Entries.TryGetValue(item.Guid, out registration) && registration.DrawSettings != null;
+        bool apiSettings = item != null && LegacyPluginMenus.Entries.TryGetValue(item.Guid, out registration) && (registration.DrawSettings != null || LegacyNativeUI.HasSettings(item.Guid));
         try
         {
             force = item != null && !item.Disabled && LegacyPlugins.GetStatus(item.Guid).SupportsActivation;
@@ -415,7 +484,7 @@ internal sealed partial class LegacyPluginManager
             {
                 AddInstall(manifest);
                 return Task.CompletedTask;
-            }), manifest == null || string.IsNullOrWhiteSpace(manifest.Download(Platform, (repository ?? new PluginRepository()).Alternate)), false);
+            }), manifest == null || !Compatible(manifest.Platforms, manifest.MinimumBclVersion, manifest.ApiProtocolVersion) || string.IsNullOrWhiteSpace(manifest.Download(Platform, (repository ?? new PluginRepository()).Alternate)), false);
             draw("show-page", L("Website", "Вебсайт"), null, () => OpenUrl(manifest.Website), string.IsNullOrWhiteSpace(manifest?.Website), false);
             return;
         }
@@ -425,7 +494,7 @@ internal sealed partial class LegacyPluginManager
             {
                 AddInstall(manifest);
                 return Task.CompletedTask;
-            }), item.Protected, false);
+            }), item.Protected || !Compatible(manifest.Platforms, manifest.MinimumBclVersion, manifest.ApiProtocolVersion), false);
         draw("delete", L("Remove", "Удалить"), LegacyUI.Styles.DangerButton, () => Run(() => Remove(item)), item.Protected, false);
         bool off = ToggleCaption(item) == L("Enable", "Включить");
         draw(off ? "enable" : "disable", update ? null : ToggleCaption(item), null, () => Run(() => Toggle(item)), item.Protected, update);

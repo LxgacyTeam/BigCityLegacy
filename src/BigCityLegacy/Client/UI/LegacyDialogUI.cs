@@ -1,4 +1,4 @@
-﻿using BigCityLegacy.Api;
+using BigCityLegacy.Api;
 using BigCityLegacy.UI;
 using UnityEngine;
 
@@ -17,11 +17,12 @@ internal sealed class LegacyDialogUI : MonoBehaviour
         if(request==null && (request=LegacyDialogs.Take())!=null)
         {
             result=false;
-            window=new LegacyUIWindow("",new Rect(100,100,560,300),new LegacyUIWindowOptions { ShowCloseButton=true,InputBlockMode=LegacyUIInputBlockMode.Window });
+            window=new LegacyUIWindow("",new Rect(100,100,560,300),new LegacyUIWindowOptions { ShowCloseButton=true,InputBlockMode=request.Options.BlockInput ? LegacyUIInputBlockMode.Window : LegacyUIInputBlockMode.None });
             scroll=new LegacyUIScrollView(new Rect()) { ShowHorizontalScrollbar=false,Padding=8f };
         }
-        ModalVisible = request!=null && window.IsRendered;
-        LegacyApiCursor.Set(GetInstanceID(),ModalVisible);
+        bool visible = request!=null && window.IsRendered;
+        ModalVisible = visible && request.Options.BlockInput;
+        LegacyApiCursor.Set(GetInstanceID(),visible);
     }
     private void LateUpdate() { LegacyApiCursor.Tick(); }
     private static string Text(string main,string ru) { return LegacyLocalizer.IsRussianLanguage && !string.IsNullOrEmpty(ru) ? ru : main ?? ""; }

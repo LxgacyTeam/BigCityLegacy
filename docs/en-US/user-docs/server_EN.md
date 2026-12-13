@@ -1,4 +1,4 @@
-﻿# Server
+# Server
 
 Game server settings are stored in `BigCityLegacy/config/ServerConfig.toml`. The template is `config_example/ServerConfig.toml`; the server creates the standard file when it is missing.
 
@@ -13,7 +13,7 @@ The `-bend_GameServer` launch flag is required and is not a TOML setting. `-serv
 
 | Section | Options |
 | --- | --- |
-| `server` | `port` (1–65535), `maxConn` (1–100), `Mode` (`None`, `RP`, `Race`, `CS`, `CS_Sur`), `lang`, `maxCars`, `maxCarsByPlayer`, `maxVinylLayers`, `CarSpawnTimeout`, `maxNikLength`, `idleKickTimeout`, `disconnectedKickTimeout`, `noChatEvents`, `noKillChat`, `noCsDamageCooldown`, `useVanillaRespawn`, `requireFingerprint` |
+| `server` | `port` (1–65535), `maxConn` (1–100), `Mode` (`None`, `RP`, `Race`, `CS`, `CS_Sur`), `lang`, `maxCars`, `maxCarsByPlayer`, `maxBombs`, `maxBombsByPlayer`, `maxVinylLayers`, `CarSpawnTimeout`, `maxNikLength`, `idleKickTimeout`, `disconnectedKickTimeout`, `noChatEvents`, `noKillChat`, `noCsDamageCooldown`, `useVanillaRespawn`, `requireFingerprint` |
 | `plugins` | `noPluginsPolicyAndAlerts` |
 | `mirror` | `masterServer` (default `true`), `masterPort` (default `35000`), `masterDebug` |
 | `files` | `serversList`, `eventsDir`, `respawnPoints`, `banList`, `pluginsPolicy`, `alerts` |
@@ -33,6 +33,8 @@ Mode = "None"
 lang = "en"
 maxCars = 100
 maxCarsByPlayer = 15
+maxBombs = 1000
+maxBombsByPlayer = 100
 maxVinylLayers = 1024
 CarSpawnTimeout = 1000
 maxNikLength = 20
@@ -75,6 +77,8 @@ playersLogging = false
 playersLogPlugins = false
 logLevel = "Log"
 ```
+
+The simultaneous limits are `maxBombsByPlayer=100` and `maxBombs=1000`. Configure them in `[server]` or with `-maxBombsByPlayer` / `-maxBombs`; zero disables that limit. At the limit new bombs are rejected; existing bombs can still detonate.
 
 The game server can generally work in 2 modes: **Master** and **Base**.
 
@@ -159,7 +163,7 @@ Mirror server configuration is stored in a separate JSON config. By default, it 
 
 `serverMode` - game mode on the server.
 
-`onlineProtocolVersion` is the online protocol version, default `94`. The global value is the `OnlineProtocolVersion` constant in `BigCityLegacyPlugin.cs`. The mirror uses that value for its own `self` entry. Entries for other servers may explicitly specify their version. The client option `-onlineVersion:93` lowers the version; values above the global version are capped at the global value.
+`onlineProtocolVersion` is the online protocol version, default `95`. The global value is the `OnlineProtocolVersion` constant in `BigCityLegacyPlugin.cs`. The mirror uses that value for its own `self` entry. Entries for other servers may explicitly specify their version. The client option `-onlineVersion:93` lowers the version; values above the global version are capped at the global value.
 
 `includeInAuto` - whether the server is included in auto-connect selection.
 
@@ -377,13 +381,22 @@ Per-rule `message` replaces the global plugin-incompatibility template; `extra` 
 
 Allowing an absent manifest means its hardlist/blacklist cannot be checked; allowing an absent BCL version skips that version check. A malformed submitted report is rejected, not treated as absent. This is compatibility metadata reported by the client, not proof that a modified client has no cheats.
 
-Report limits: 256 plugins, GUID/name 128 characters, version 64 characters, binary manifest 20000 bytes, complete login XML 30000 bytes. A client that cannot submit the full list cancels login with a local explanation; it never submits a partial list. The channel uses additional native-login XML attributes, which older servers ignore. Online protocol version remains 94.
+Report limits: 256 plugins, GUID/name 128 characters, version 64 characters, binary manifest 20000 bytes, complete login XML 30000 bytes. A client that cannot submit the full list cancels login with a local explanation; it never submits a partial list. The channel uses additional native-login XML attributes, which older servers ignore. The current online protocol version is 95; API and plugin compatibility are negotiated separately.
+
+
+### Automatic Plugin API requirements
+
+Active server plugins declared `ClientRequired` automatically require an active matching client plugin/capability with compatible API and plugin protocols, even when `allowClientsWithoutManifest=true`. ServerOnly, ClientOptional and ClientOnly alone do not reject vanilla clients. Network API compatibility is separate from the BCL product version.
+
+The optional `featureOverrides` array in PluginsPolicy.json overrides code declarations: `{"guid":"com.example.map","featureLevel":"ClientOptional"}` removes an automatic requirement; `{"guid":"com.example.sync","featureLevel":"ClientRequired","protocolVersion":7}` adds one. All four levels are accepted. For a GUID absent on the server, omitting protocolVersion accepts any positive plugin protocol with a supported API. Explicit hardlist/blacklist rules have highest priority and replace automatic checks for that GUID while retaining previous allowClientsWithoutManifest semantics. Reloaded policy applies to subsequent connections; existing transport sessions/channels are not renegotiated. Disabling PluginsPolicy/Alerts disables admission requirements; negotiated PTAPI remains available.
+
+See [Plugin API](../dev-docs/PluginAPI_EN.md) for the format and examples.
 
 ## Player alerts
 
 Templates are stored in `BigCityLegacy/config/Alerts.toml`. Sections: `plugins`, `missingManifest`, `missingBclVersion`, `invalidManifest`, `banRejected`, `banned`, `kicked`, `welcome`. Each supports `enabled`, `title`, `message`, `display`, `duration`. Omitted sections inherit built-in defaults. Welcome is disabled by default; the others are enabled. Default display is `small`, except welcome (`large`).
 
-`small` is a draggable window with a HintBox; `large` uses a ScrollView; `hint` is a HintBoxAlt at the top of the screen for `duration` seconds (0.1–3600, default 6). Long small messages automatically gain scrolling. All types use `LegacyUIInputBlockMode.Window`, blocking input within their bounds. The cursor is enabled while shown; after the last Alert/Dialog closes, its previous hidden state is restored unless another native menu needs it. Rejection/kick messages survive disconnection. Queues are bounded; hint duration starts when shown, not when received.
+`small` is a draggable window with a HintBox; `large` uses a ScrollView; `hint` is a HintBoxAlt at the top of the screen for `duration` seconds (0.1–3600, default 6). Long small messages automatically gain scrolling. Small and Large messages block input by default. Hints never block input or enable the cursor. The cursor state is restored after the last modal Alert/Dialog closes unless another native menu needs it. Rejection/kick messages survive disconnection. Queues are bounded; hint duration starts when shown, not when received.
 
 Optional `titleRu` and `messageRu` fields in each Alerts.toml section provide Russian text. The client uses its current game language; a missing or empty Russian field falls back to the primary field. PluginsPolicy.json supports per-rule `messageRu` and `extraRu`, including in `bcl`.
 
@@ -472,7 +485,7 @@ Use `\n` for a newline and `\t` for a tab in double-quoted strings; triple doubl
 Commands:
 
 ```text
-alert <PlayerID|all> <message> <small|large|hint> [seconds] [title="Text"] [titleRu="Текст"] [messageRu="Текст"]
+alert <PlayerID|all> <message> <small|large|hint> [seconds] [title="Text"] [titleRu="Текст"] [messageRu="Текст"] [markdown=true]
 alert all "Welcome, {nickname}!\nRead the rules." large
 alert all "Maintenance soon" hint 10 title="Notice" titleRu="Объявление" messageRu="Скоро техработы"
 help alert
@@ -487,6 +500,29 @@ At startup and during `reloadcfg`, the server logs success or failure separately
 Welcome appears after the game world loads, the character spawns, and fade finishes completely.
 
 Welcome includes a “Don't show again” toggle. The choice and `updatedAt` are saved in PlayerPrefs separately for the server's actual IP:port. When changing the rules, set a new Unix timestamp in `updatedAt` (integer UTC seconds, default `0`) and run `reloadcfg`. A different value resets suppression and allows the updated message to appear.
+
+
+### Markdown welcome and Large alerts
+
+A welcome template can read separate Markdown files. Relative paths resolve beside Alerts.toml. One file serves both languages; two files provide translations. Each file is limited to 32 KiB UTF-8 and 8000 characters. A reload read failure preserves the previous working configuration.
+
+```toml
+[welcome]
+enabled = true
+display = 'large'
+markdownFile = 'welcome.md'
+markdownFileRu = 'welcome-ru.md'
+updatedAt = 1797200000
+```
+
+For other Large templates set `markdown = true`. CLI: `alert all "# Rules\n\n[Website](https://example.com)" large markdown=true`. Headings, emphasis, lists, tables and HTTP(S) links are supported. HTML and images are not executed/loaded. Update updatedAt when rules change.
+
+### Installing required plugins
+
+When both ends support installation requests, missing hardlist/ClientRequired plugins are looked up in the user's selected repository. The server supplies GUID/version constraints, never a download URL. Confirmation queues compatible packages in the manager. Apply, restart, and reconnect afterwards.
+
+Native appearance/tuning packets are validated as PlayerXml/CarXml before relaying. Comments, arbitrary text streams, unexpected containers, and invalid values are rejected. BCLPluginData requires a compatible registered server reader. Use PTAPI for plugin networking. This validates the format; it cannot prove that valid values contain no covert data.
+
 
 The client C# API is documented separately: [BigCityLegacy.Api.LegacyAlerts](../dev-docs/LegacyAlerts_EN.md).
 

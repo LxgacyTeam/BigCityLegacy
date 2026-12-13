@@ -269,6 +269,7 @@ internal static class LegacyCarXmlNetwork
         string full = LegacyCarXmlCodec.Unpack(transfer.Bytes, transfer.Token);
         if (input)
         {
+            if (!LegacySyncXmlValidation.Accept(full,true)) throw new InvalidDataException("Invalid car customization XML.");
             LegacyServerVinylLimit.Validate(full);
             string token;
             string wire = LegacyCarXmlCodec.MakeWire(full, out token);

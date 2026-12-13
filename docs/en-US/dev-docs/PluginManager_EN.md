@@ -1,68 +1,203 @@
-[RU](../../ru-RU/dev-docs/PluginManager_RU.md) | [EN](../../en-US/dev-docs/PluginManager_EN.md) | [中文](../../zh-CN/dev-docs/PluginManager_ZH.md)
+[Русский](../../ru-RU/dev-docs/PluginManager_RU.md) | [English](../../en-US/dev-docs/PluginManager_EN.md) | [中文](../../zh-CN/dev-docs/PluginManager_ZH.md)
 
-# Plugin Manager and Markdown API
+# Repository manifests and Markdown API
 
-Open Plugin Manager from the main menu or Player settings; choose its location in manager settings. The main-menu button sits between Map and Settings. In Player settings it sits to the left of About BigCityLegacy. Three compact tabs (Repository, Installed, Updates) are at the top left; sidebar toggle, refresh, settings and queue are on the right. The sidebar is available when a plugin is selected or download progress exists. Settings open in a separate window. While settings or a dialog are open, the main window is disabled and translucent. Closing restores only the `MenuEsc/Root` panels that were active before opening.
+This page defines package publication metadata and public manager types. Use Native UI API for plugin UI registration. [Native UI](NativeUI_EN.md).
 
-The queue groups updates, installs, removals and disabling/enabling. Adding an operation shows a background hint. Remove from queue also cancels an active download and leaves other operations queued. Repository rows mark installed plugins with a check and available updates with an update icon. Plugins supporting activation API have a separate Force disable button that moves their files into `BepInEx/disabled`.
+## Repository layout
 
-Installation/update, removal and physical activation changes are staged for a single restart. The required helper is `BepInEx/patchers/BigCityLegacy.PluginManager.Preloader.dll`; the BCL build produces it under `bin/<Configuration>/patchers`. Subproject sources are in `src/PluginManager.Preloader` and `src/PluginManager.Shared`.
+```text
+plugins/Example/manager/manifest.json
+plugins/Example/manager/readme-ru.md
+plugins/Example/manager/readme-en.md
+plugins/Example/manager/preview.png
+vehicles/ExampleCar/manager/manifest.json
+pluginsdb.json
+```
+Source and archives may live elsewhere. Relative URLs resolve from the repository root; absolute HTTP(S) URLs may point to other hosts.
 
-Recommended `preview.png`: **1600 × 640 (5:2)**. It fills the scroll content width with a maximum height of 260 virtual pixels. Images exceeding this height at full width are cropped equally at the top and bottom without distorting their proportions.
 
-The version-1 root `pluginsdb.json` lists `name`, `guid`, `author`, `version`, `platforms`, `manifest`. Full manifests live in `plugins/<name>/manager/manifest.json`. GUID/version must match the archive's BepInPlugin metadata. Relative URLs resolve from the repository root; absolute HTTP(S) URLs may use any host. Platforms are either `["universal"]` or a nonempty subset of `win`, `linux`, `macos`. Primary `github` downloads are required for each supported platform; `codeberg` downloads are optional. BCL's global provider selection determines downloads without silent GitHub fallback. `size` is in bytes (0 means unknown), and `updatedAt` is a Unix timestamp in seconds.
-
-PlayerPrefs store settings. Fetch once per session on manager opening (default) or game startup; update notifications also opt into startup checks. Manual refresh bypasses the session cache. Cached databases are isolated by repository root. Custom GitHub/Codeberg roots and Debug-only local repositories are supported.
-
-ZIPs may install files only under `BepInEx` and `BigCityLegacy`. Other roots and launch scripts are ignored. Traversal, links, duplicates and overwriting unowned plugin files are rejected. Existing unowned BigCityLegacy config files are preserved. DLL sidecars hold `.manifest.json`, `.manager.json` and optional `.preview.png`. The preloader verifies hashes, backs up targets and rolls back failures. Queue/error state lives in `BigCityLegacy/plugin-manager`.
-
-Existing activation API is used when explicitly supported. Restart-dependent API changes join the queue; forced disabling moves files regardless of API support. For unmanaged packages without receipts, only the plugin DLL is known; adjacent dependencies/resources are retained. Multiple plugins sharing one DLL require manual package management. BCL cannot remove itself.
-
-Register menus and embedded settings explicitly using `LegacyPluginMenus.Register`. Keep and dispose the registration; callbacks run on Unity's main thread. The context supplies plugin GUID and available Rect; the plugin persists its own settings. Embedded settings open from the plugin details. `openMenu` remains registered for other launchers; there is no plugin-menu tab in the manager. Event/network API and policy classification are separate future work.
-
-`LegacyMarkdown.Parse` uses Markdig 0.31.0 and returns Rich Text plus safe HTTP(S) links. Supported syntax: headings, emphasis, lists and rules. Draw renders link buttons after the text and participates in ScrollView automatic sizing. `ToRichText` returns only formatted text. HTML is not executed; images and tables are outside the minimal format.
+## manifest.json
 
 ```json
 {
-  "name": "AdvancedHUD",
-  "guid": "com.mods.advancedhud",
-  "version": "1.4.0",
-  "author": "Mr_Dodep",
-  "size": 13650,
-  "updatedAt": 1796026112,
-  "website": "https://github.com/LxgacyTeam/community-plugins/tree/main/plugins/AdvancedHUD",
-  "readmeRu": "plugins/AdvancedHUD/manager/readme-ru.md",
-  "readmeEn": "plugins/AdvancedHUD/manager/readme-en.md",
-  "preview": "",
+  "manifestVersion": 1,
+  "type": "plugin",
+  "name": "Example",
+  "guid": "com.example.sample",
+  "version": "1.0.0",
+  "author": "Author",
+  "minimumBclVersion": "1.5.0",
+  "featureLevel": "ClientOptional",
+  "apiProtocolVersion": 1,
+  "pluginProtocolVersion": 7,
+  "website": "https://example.com",
+  "readmeRu": "plugins/Example/manager/readme-ru.md",
+  "readmeEn": "plugins/Example/manager/readme-en.md",
+  "preview": "plugins/Example/manager/preview.png",
   "platforms": [
     "universal"
   ],
   "github": {
-    "universal": "https://raw.githubusercontent.com/LxgacyTeam/community-plugins/refs/heads/main/plugins/AdvancedHUD/releases/AdvancedHUD-1.4.0.zip"
+    "universal": "https://example.com/Example.zip"
   },
-  "codeberg": {
-    "universal": "https://codeberg.org/LxgacyTeam/community-plugins/raw/branch/main/plugins/AdvancedHUD/releases/AdvancedHUD-1.4.0.zip"
-  }
+  "codeberg": {}
 }
 ```
+
+| Field | Contract |
+|---|---|
+| manifestVersion | 1 |
+| type | plugin (default) / vehicle |
+| name / guid / version / author | Name, BepInPlugin GUID, version, and author. Vehicle author is optional. |
+| website | Project website. |
+| readmeRu / readmeEn / preview | Description/image URLs. |
+| platforms | ["universal"] for plugins, or a nonempty distinct subset of win/linux/macos. Vehicles require explicit platforms. |
+| github / codeberg | Download objects with universal, win, linux, macos. Primary links are required for supported platforms; alternate links are optional. |
+| minimumBclVersion | Optional minimum BCL product version for installation. |
+| featureLevel / apiProtocolVersion / pluginProtocolVersion | API metadata for the manager; must agree with the index. Does not replace code attributes. |
+| size / updatedAt | Size in bytes (0 unknown) / Unix timestamp in seconds. |
+
+
+## pluginsdb.json
+
+Root LegacyPluginCatalog index. Version=1. Its plugins array contains LegacyPluginCatalogEntry, including vehicles.
+```json
+{
+  "version": 1,
+  "plugins": [
+    {
+      "name": "Example",
+      "guid": "com.example.sample",
+      "author": "Author",
+      "version": "1.0.0",
+      "type": "plugin",
+      "platforms": [
+        "universal"
+      ],
+      "minimumBclVersion": "1.5.0",
+      "featureLevel": "ClientOptional",
+      "apiProtocolVersion": 1,
+      "pluginProtocolVersion": 7,
+      "manifest": "plugins/Example/manager/manifest.json"
+    }
+  ]
+}
+```
+
+
+## Platform and provider selection
+
+The manager filters by platform, minimumBclVersion, and API protocol. An option permits inspecting incompatible packages but not installing them. GitHub/Codeberg selection is global, without silent primary fallback. Universal plugins use universal; platform-specific packages use their matching link.
+
+
+## Archives and vehicles
+
+Plugin ZIPs contain installation paths rooted at BepInEx or BigCityLegacy. GUID/version must match BepInPlugin. Do not include arbitrary root paths or launch scripts. Installation metadata tracks file ownership for updates/removal.
+```text
+ExampleCar-win.zip/
+  win/ExampleCar.carbundle
+  manifest.json
+  preview.png
+  readme-ru.md
+  readme-en.md
+```
+For vehicles set prefab (case-sensitive ID), guid="vehicle.<Prefab>", and fallback. Export separate *-win.zip, *-linux.zip, *-macos.zip archives with one platform in each internal manifest and per-platform repository URLs. Legacy vehicle archives may use a shared universal URL while listing explicit platforms. Installed descriptions/previews come from the ZIP, with embedded carbundle preview as fallback. Internal manifests may omit download URLs. Installation uses BigCityLegacy/vehicles.
+
+
+## Public metadata types
+
+Types use BigCityLegacy.Api. LegacyPluginManifestInfo has PascalCase manifest fields and IsVehicle; LegacyPluginDownloads has Universal, Win, Linux, Macos. LegacyPluginCatalog has Version and Plugins; LegacyPluginCatalogEntry represents an index record.
+
+
+### `LegacyPluginManifestInfo.Validate()`
+
+Validates repository metadata and required primary URLs; throws FormatException on failure. Do not apply to a reduced internal vehicle manifest without supplying its missing URLs.
 
 ```csharp
-// Keep the registration for the lifetime of the plugin; Dispose it on teardown.
-private LegacyPluginMenuRegistration managerUi;
-void RegisterManagerUI()
-{
-    managerUi = LegacyPluginMenus.Register(PluginGuid, "My plugin",
-        openMenu: () => ToggleMyWindow(),
-        drawSettings: context =>
-        {
-            bool next = LegacyUI.Toggle(context.Area, mySetting, "My setting");
-            if (next != mySetting) mySetting = next;
-        });
-}
-void OnDestroy() => managerUi?.Dispose();
-
-// Conversion is usable outside the manager; Draw includes clickable HTTP(S) links.
-var document = LegacyMarkdown.Parse("# Title\n\n**Bold** and *italic*\n\n[Site](https://example.com)");
-string richText = document.RichText;
-float height = document.Draw(area);
+manifest.Validate();
 ```
+
+
+### `LegacyPluginManifestInfo.Download(string platform, bool alternate)`
+
+Returns the platform/provider URL or null for unsupported platforms. alternate=true selects Codeberg.
+
+```csharp
+string url = manifest.Download("win", alternate: false);
+```
+
+
+### `LegacyPluginDownloads.For(string platform)`
+
+Selects a link field. Supply only universal, win, linux, macos; the manifest performs validation.
+
+```csharp
+string url = manifest.Github.For("linux");
+```
+
+
+## Description and preview
+
+Recommended preview: 1600×640 (5:2). Provide both readme languages. Minimal Markdown supports #/## headings, *italic*, **bold**, - lists, --- rules, and [text](https://...) links. Pipe tables are supported. HTML is not executed and images are not loaded.
+
+
+### `LegacyMarkdown.Parse(string markdown)`
+
+Returns LegacyMarkdownDocument with RichText and IReadOnlyList<LegacyMarkdownLink> Links. null means empty; limit 1048576 characters. Links must be absolute HTTP(S).
+
+```csharp
+var document = LegacyMarkdown.Parse("# Sample\n\n**Bold** [Site](https://example.com)");
+string richText = document.RichText;
+foreach (var link in document.Links) Logger.LogInfo(link.Text + " " + link.Url);
+```
+
+
+### `LegacyMarkdown.ToRichText(string markdown)`
+
+Returns formatted text only, without clickable link buttons.
+
+```csharp
+string text = LegacyMarkdown.ToRichText("**Bold**");
+```
+
+
+### `LegacyMarkdownDocument.Draw(Rect area)`
+
+Draws the document layout during OnGUI and returns its used height. Links are inline buttons with an icon; table cells wrap their contents. Use the height to position the next element.
+
+```csharp
+float usedHeight = document.Draw(area);
+```
+
+### `LegacyMarkdown.CreateLayout(string markdown)`
+
+Returns a ready `LegacyMarkdownLayout` for a LegacyUIFramework window. Parsing happens once; retain the layout between frames.
+
+```csharp
+var layout = LegacyMarkdown.CreateLayout("[Site](https://example.com)\n\n| Name | Value |\n|---|---|\n| One | Two |");
+```
+
+### `LegacyMarkdownDocument.CreateLayout()`
+
+Creates an independent layout from an already parsed document. `document.RichText` remains a separate representation with colored link labels and text rows for tables.
+
+```csharp
+var document = LegacyMarkdown.Parse(source);
+string richText = document.RichText;
+var layout = document.CreateLayout();
+```
+
+### `LegacyMarkdownLayout.Measure(float width)` / `Draw(Rect area)`
+
+Measure returns the wrapped height, including tables. Draw renders into the supplied area and returns the used height. Call on the Unity thread in the same GUI scope and at the same width. A layout does not create its own window or ScrollView.
+
+```csharp
+// Inside a window/ScrollView callback:
+float height = layout.Measure(area.width);
+layout.Draw(new Rect(area.x, area.y, area.width, height));
+```
+
+---
+
+[API index](README.md)

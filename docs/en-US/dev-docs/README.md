@@ -1,15 +1,32 @@
-﻿# Developer documentation
+# Developer documentation
 
-All BCL and plugin development documentation belongs in `docs/<locale>/dev-docs`. `user-docs` contains player and administrator instructions; pages outside dev-docs only link to developer material. Add new API documents to this index and keep translations aligned.
+These references define BCL public contracts and plugin development examples. Player/administrator instructions live in user-docs.
 
-- [Building BCL](Building_EN.md)
-- [BigCityLegacy.Api.LegacyAlerts](LegacyAlerts_EN.md)
-- [BigCityLegacy.Api.LegacyDialogs / LegacyGame](LegacyDialogs_EN.md)
-- [BigCityLegacy.Api.LegacyPlugins](LegacyPluginActivation_EN.md)
+## Plugin API
+
+- [Contexts / versions / feature levels](PluginAPI_EN.md)
+- [PTAPI / RPC / CarXml](PluginTransport_EN.md)
+- [GEAPI / game actions](GameEvents_EN.md)
+- [Activation API](LegacyPluginActivation_EN.md)
+
+
+## Native UI API
+
+- [Context UI / hotkeys / launcher / plugin settings](NativeUI_EN.md)
+- [Game settings / bindings / overrides](LegacySettingsMenuHelper_EN.md)
+- [Localization](LegacyLocalizer_EN.md)
+- [Alerts / remote notifications](LegacyAlerts_EN.md)
+- [Dialogs / remote responses / restart](LegacyDialogs_EN.md)
+- [Repository manifests / Markdown](PluginManager_EN.md)
+
+
+## Build and supporting APIs
+
+- [Build BCL](Building_EN.md)
 - [LegacyHelpers](LegacyHelpers_EN.md)
-- [LegacyLocalizer](LegacyLocalizer_EN.md)
 - [LegacyPatchManager](LegacyPatchManager_EN.md)
-- [LegacySettingsMenuHelper](LegacySettingsMenuHelper_EN.md)
-- [LegacyUIFramework](../../../libs/LegacyUIFramework/docs/README.md)
 
-- [Plugin Manager and Markdown API](PluginManager_EN.md)
+
+## LegacyUIFramework
+
+[LegacyUIFramework](../../../libs/LegacyUIFramework/docs/README.md)

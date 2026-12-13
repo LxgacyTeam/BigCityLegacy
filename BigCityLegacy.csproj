@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -6,7 +6,7 @@
     <AssemblyName>BigCityLegacy</AssemblyName>
 	<Authors>LegacyTeam</Authors>
 	<VersionPrefix>1.5.0</VersionPrefix>
-	<VersionSuffix>alpha3</VersionSuffix>
+	<VersionSuffix>beta1</VersionSuffix>
 	<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RootNamespace>BigCityLegacy</RootNamespace>
     <OutputPath>bin\$(Configuration)\</OutputPath>
@@ -68,6 +68,7 @@
   <ItemGroup>
     <Compile Remove="libs\LegacyUIFramework\**" />
     <Compile Remove="src/PluginManager.Preloader/**/*.cs" />
+    <Compile Remove="docs/**/*.cs" />
     <PackageReference Include="Markdig" Version="0.31.0" />
     <Reference Include="System.Net.Http" />
     <!-- Ship the Mono runtime implementation; framework reference assemblies are not deployable. -->

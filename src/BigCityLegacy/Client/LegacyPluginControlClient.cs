@@ -8,7 +8,7 @@ internal static class LegacyPluginControlClient
     private static int generation;
     private static bool busy;
     private static readonly HashSet<uint> seen=new HashSet<uint>();
-    internal static void NewConnection() { generation++;seen.Clear(); }
+    internal static void NewConnection() { generation++;seen.Clear();LegacyPluginManager.CancelServerRequirements(); }
     internal static async void Receive(uint id,List<LegacyActivationChange> changes,string server)
     {
         if(busy || seen.Count>=32 || !seen.Add(id))return;

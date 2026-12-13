@@ -1,15 +1,32 @@
-﻿# Документация разработчика
+# Документация разработчика
 
-Вся документация по разработке BCL и дополнительных плагинов хранится в `docs/<язык>/dev-docs`. В `user-docs` находятся инструкции для игроков и администраторов; страницы за пределами dev-docs содержат только ссылки на материалы для разработчиков. При добавлении API-документа обновляйте этот указатель и соответствующие переводы.
+Справочники описывают публичные контракты BCL и примеры разработки плагинов. Инструкции для игроков/администраторов находятся в user-docs.
+
+## Plugin API
+
+- [Контекст, версии и feature level](PluginAPI_RU.md)
+- [PTAPI: каналы, RPC и CarXml](PluginTransport_RU.md)
+- [GEAPI: события и игровые действия](GameEvents_RU.md)
+- [Activation API](LegacyPluginActivation_RU.md)
+
+
+## Native UI API
+
+- [Контекст UI, клавиши, лаунчер и настройки плагина](NativeUI_RU.md)
+- [Настройки игры, привязки и override](LegacySettingsMenuHelper_RU.md)
+- [Локализация](LegacyLocalizer_RU.md)
+- [Локальные и сетевые уведомления](LegacyAlerts_RU.md)
+- [Диалоги, сетевые ответы и перезапуск](LegacyDialogs_RU.md)
+- [Манифесты репозитория и Markdown](PluginManager_RU.md)
+
+
+## Сборка и вспомогательные API
 
 - [Сборка BCL](Building_RU.md)
-- [BigCityLegacy.Api.LegacyAlerts](LegacyAlerts_RU.md)
-- [BigCityLegacy.Api.LegacyDialogs / LegacyGame](LegacyDialogs_RU.md)
-- [BigCityLegacy.Api.LegacyPlugins](LegacyPluginActivation_RU.md)
 - [LegacyHelpers](LegacyHelpers_RU.md)
-- [LegacyLocalizer](LegacyLocalizer_RU.md)
 - [LegacyPatchManager](LegacyPatchManager_RU.md)
-- [LegacySettingsMenuHelper](LegacySettingsMenuHelper_RU.md)
-- [LegacyUIFramework](../../../libs/LegacyUIFramework/docs/README_RU.md)
 
-- [Менеджер плагинов и Markdown API](PluginManager_RU.md)
+
+## LegacyUIFramework
+
+[LegacyUIFramework](../../../libs/LegacyUIFramework/docs/README_RU.md)

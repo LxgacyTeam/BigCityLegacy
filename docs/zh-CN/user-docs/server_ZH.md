@@ -1,4 +1,4 @@
-﻿# 服务器
+# 服务器
 
 游戏服务器设置保存在 `BigCityLegacy/config/ServerConfig.toml`。模板位于 `config_example/ServerConfig.toml`；标准文件不存在时，服务器会自动创建它。
 
@@ -35,6 +35,8 @@ Mode = "None"
 lang = "en"
 maxCars = 100
 maxCarsByPlayer = 15
+maxBombs = 1000
+maxBombsByPlayer = 100
 maxVinylLayers = 1024
 CarSpawnTimeout = 1000
 maxNikLength = 20
@@ -77,6 +79,8 @@ playersLogging = false
 playersLogPlugins = false
 logLevel = "Log"
 ```
+
+同时存在的炸弹默认每玩家 100 个、服务器 1000 个。通过 [server] 中 maxBombsByPlayer/maxBombs 或同名启动参数配置，0 表示不限。达到限制后拒绝新炸弹，已有炸弹仍可引爆。
 
 
 游戏服务器通常可在两种模式下运行：**Master** 和 **Base**。
@@ -162,7 +166,7 @@ Mirror 服务器的配置存储在独立的 JSON 配置文件中，默认路径�
 
 `serverMode` - 服务器上的游戏模式。
 
-`onlineProtocolVersion` 为在线协议版本，默认值为 `94`。全局值由 `BigCityLegacyPlugin.cs` 中的 `OnlineProtocolVersion` 常量定义。Mirror 的自身条目（`self`）使用该值；其他服务器条目可明确指定各自的版本。客户端参数 `-onlineVersion:93` 可降低版本；高于全局值的输入会被限制为全局值。
+`onlineProtocolVersion` 为在线协议版本，默认值为 `95`。全局值由 `BigCityLegacyPlugin.cs` 中的 `OnlineProtocolVersion` 常量定义。Mirror 的自身条目（`self`）使用该值；其他服务器条目可明确指定各自的版本。客户端参数 `-onlineVersion:93` 可降低版本；高于全局值的输入会被限制为全局值。
 
 `includeInAuto` - 是否将该服务器纳入自动连接的候选范围。
 
@@ -378,13 +382,22 @@ CS/CS_Sur 比赛进行时，自由模式角色在竞技区内停留五秒后会�
 
 允许缺少上报时，服务器无法检查该客户端的 hardlist/blacklist；允许缺少 BCL 版本时也不检查该版本。已提交但损坏的上报会被拒绝，不视为缺失。该机制依赖客户端报告的兼容性信息，不能证明客户端没有作弊：修改后的客户端可以伪造上报。
 
-上报限制：最多 256 个插件；GUID/名称各 128 字符；版本 64 字符；二进制列表 20000 字节；包含列表的完整连接 XML 30000 字节。完整列表放不下时，客户端取消连接并显示原因，不发送残缺列表。通道使用原生登录 XML 的附加属性，旧服务器会忽略它们。在线协议版本保持 94。
+上报限制：最多 256 个插件；GUID/名称各 128 字符；版本 64 字符；二进制列表 20000 字节；包含列表的完整连接 XML 30000 字节。完整列表放不下时，客户端取消连接并显示原因，不发送残缺列表。通道使用原生登录 XML 的附加属性，旧服务器会忽略它们。当前在线协议版本为 95；API 与插件兼容性另行协商。
+
+
+### Plugin API 自动要求
+
+服务器启用的 ClientRequired 插件自动要求客户端启用对应插件/capability，且 API 与插件协议兼容，即使 allowClientsWithoutManifest=true 也有效。ServerOnly、ClientOptional、ClientOnly 本身不拒绝原版客户端。网络 API 协议独立于 BCL 产品版本。
+
+PluginsPolicy.json 可使用 featureOverrides 数组覆盖代码声明：`{"guid":"com.example.map","featureLevel":"ClientOptional"}` 取消自动要求；`{"guid":"com.example.sync","featureLevel":"ClientRequired","protocolVersion":7}` 增加要求。支持全部四种级别。服务器未安装该 GUID 且省略 protocolVersion 时，接受受支持 API 的任意正数插件协议。显式 hardlist/blacklist 优先级最高，替代对应 GUID 的自动检查并保留原 allowClientsWithoutManifest 语义。reloadcfg 仅影响之后的连接，不重新协商现有 transport 通道。完全禁用 PluginsPolicy/Alerts 会禁用准入要求，但已协商的 PTAPI 仍可使用。
+
+格式及示例参见 [Plugin API](../dev-docs/PluginAPI_ZH.md)。
 
 ## 玩家提示
 
 模板保存在 `BigCityLegacy/config/Alerts.toml`。节包括 `plugins`、`missingManifest`、`missingBclVersion`、`invalidManifest`、`banRejected`、`banned`、`kicked`、`welcome`。每节支持 `enabled`、`title`、`message`、`display`、`duration`。省略的节使用内置默认模板。Welcome 默认关闭，其余默认开启；默认类型为 `small`，Welcome 为 `large`。
 
-`small` 使用带 HintBox 的可拖动窗口；`large` 使用 ScrollView；`hint` 在屏幕顶部显示 HintBoxAlt，持续 `duration` 秒（0.1–3600，默认 6）。较长的 small 消息自动启用滚动。所有类型均使用 `LegacyUIInputBlockMode.Window`，只在窗口范围内屏蔽输入。显示期间启用鼠标；最后一个 Alert/Dialog 关闭后恢复先前的隐藏状态，其他原生菜单仍需要鼠标时除外。拒绝连接和踢出消息在断线后仍保留。队列大小有限；hint 的计时从实际显示时开始，而非接收时。
+`small` 使用带 HintBox 的可拖动窗口；`large` 使用 ScrollView；`hint` 在屏幕顶部显示 HintBoxAlt，持续 `duration` 秒（0.1–3600，默认 6）。较长的 small 消息自动启用滚动。Small 与 Large 默认屏蔽输入；Hint 始终不屏蔽输入，也不启用鼠标。最后一个模态 Alert/Dialog 关闭后恢复原有鼠标状态，其他原生菜单仍需要鼠标时除外。拒绝连接和踢出消息在断线后仍保留。队列大小有限；Hint 从实际显示时开始计时。
 
 Alerts.toml 每节都可选填 `titleRu` 和 `messageRu`。客户端按当前游戏语言选择俄语文本；俄语字段缺少或为空时回退至主要字段。PluginsPolicy.json 的每条规则也支持 `messageRu` 和 `extraRu`，包括 `bcl`。
 
@@ -473,7 +486,7 @@ updatedAt = 1793150000
 命令：
 
 ```text
-alert <PlayerID|all> <message> <small|large|hint> [seconds] [title="Text"] [titleRu="Текст"] [messageRu="Текст"]
+alert <PlayerID|all> <message> <small|large|hint> [seconds] [title="Text"] [titleRu="Текст"] [messageRu="Текст"] [markdown=true]
 alert all "Welcome, {nickname}!\nRead the rules." large
 alert all "Maintenance soon" hint 10 title="Notice" titleRu="Объявление" messageRu="Скоро техработы"
 help alert
@@ -488,6 +501,28 @@ help alert
 Welcome 等待游戏世界加载、角色生成和 fade 完全结束后显示。
 
 Welcome 带有“不再显示”开关。选择及 `updatedAt` 按服务器实际 IP:port 分别保存到 PlayerPrefs。修改规则时，将 `updatedAt` 设为新的 Unix 时间戳（UTC 整数秒，默认 `0`），并执行 `reloadcfg`。值变化后取消隐藏，再次显示更新后的消息。
+
+
+### Markdown 欢迎信息与 Large 通知
+
+欢迎模板可读取单独 Markdown 文件。相对路径基于 Alerts.toml 所在目录。一个文件用于两种语言，两个文件提供翻译。每文件最多 32 KiB UTF-8、8000 字符，重载失败保留旧配置。
+
+```toml
+[welcome]
+enabled = true
+display = 'large'
+markdownFile = 'welcome.md'
+markdownFileRu = 'welcome-ru.md'
+updatedAt = 1797200000
+```
+
+其它 Large 模板设置 markdown=true。CLI 示例：`alert all "# Rules\n\n[Website](https://example.com)" large markdown=true`。支持标题、强调、列表、表格和 HTTP(S) 链接，不执行 HTML 或加载图像。规则变化后更新 updatedAt。
+
+### 安装必需插件
+
+双方支持安装请求时，客户端会在用户所选仓库查找缺失的 hardlist/ClientRequired 插件并请求确认。服务器仅提供 GUID 和版本限制，不提供下载 URL。确认后加入管理器队列，应用、重启后重新连接。
+
+转发前验证 PlayerXml/CarXml 外观与调校格式，拒绝注释、任意文字流、未知容器与无效值。BCLPluginData 需要匹配的已注册服务器 reader。插件网络通信应使用 PTAPI。格式验证无法证明合法数值中不包含隐蔽数据。
 
 客户端 C# API 另见：[BigCityLegacy.Api.LegacyAlerts](../dev-docs/LegacyAlerts_ZH.md)。
 

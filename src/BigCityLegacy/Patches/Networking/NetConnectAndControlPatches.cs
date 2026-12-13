@@ -35,6 +35,11 @@ internal static class NetConnectAndControlPatches
             return false;
         }
 
+        if (NetManager.isServer && !LegacySyncXmlValidation.Accept(setPlayerXml, false))
+        {
+            LegacyServerAdminService.Disconnect(__instance, true);
+            return false;
+        }
         __instance.privateGUID = setPrivateID;
         __instance.nikName = sanitizedNikName;
 
@@ -238,6 +243,7 @@ internal static class NetConnectAndControlPatches
     private static bool NetInputControl_CmdAddMessage_Prefix(NetInputControl __instance, string s)
     {
         if (LegacyPlayerProperties.Has(__instance, "nochat")) return false;
+        if (!LegacyGameEventBus.BeforeChat(__instance, ref s)) return false;
         LegacyHelpers.EnsureServerNetChat(NetManager.me);
         if (NetChat.me)
         {

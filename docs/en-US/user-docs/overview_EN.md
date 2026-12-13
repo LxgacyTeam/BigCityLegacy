@@ -26,6 +26,20 @@ The project is a game modification distributed as a BepInEx 5 plugin.
 * The mod can remove the FPS limit by setting the limit to 10000.
 * The mod adds an option to enable player character shadows. This is enabled by default.
 
+## Plugin manager and vehicles
+
+Apply all downloads and prepares the queue without a preliminary restart warning. Once ready, restart now or later. During gameplay a hint is shown; the next manager opening offers the restart dialog. Downloads continue after closing the window.
+
+Carbundle loading is built into BCL. Install vehicle ZIPs under BigCityLegacy/vehicles and manage activation in the manager. A separate LegacyCarBundles.dll is no longer needed: BCL's preloader preserves the standard old DLL with a .standalone-disabled suffix. Models/resources are retained.
+
+## Map and interaction settings
+
+- Tap M to toggle the gameplay map; hold it to display until release. Rebind in Keyboard settings. Back and Esc close the map.
+- In free camera, Esc opens the menu while retaining camera position.
+- Player → Message distance limit: Off, 250 m, 500 m (default), 1000 m. Messages fade near the limit.
+- Player → Check obstacles when entering vehicles: blocked entry skips the animation; blocked exit uses a clear roof position. If the roof is obstructed, the player remains seated.
+
+
 # Launch arguments
 
 > [!WARNING]

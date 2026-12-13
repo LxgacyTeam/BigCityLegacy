@@ -46,6 +46,8 @@ internal sealed class PluginOperations
             }
     }
 
+    internal void ClearApplied() { Items.Clear(); Save(); }
+
     void Save()
     {
         LegacyFileStorage.WriteTextAtomically(Path.Combine(State, "queue.json"), JsonConvert.SerializeObject(Items));
@@ -130,8 +132,16 @@ internal sealed class PluginOperations
 
     internal async Task Prepare(string platform, Action<string, long, long> progress)
     {
-        try { await PrepareCore(platform, progress); }
-        finally { activeGuid = null; activeDownload?.Dispose(); activeDownload = null; }
+        try
+        {
+            await PrepareCore(platform, progress);
+        }
+        finally
+        {
+            activeGuid = null;
+            activeDownload?.Dispose();
+            activeDownload = null;
+        }
     }
 
     private async Task PrepareCore(string platform, Action<string, long, long> progress)
@@ -156,6 +166,12 @@ internal sealed class PluginOperations
             if (op.Guid == BigCityLegacyPlugin.PluginGuid)
                 throw new IOException("BCL is protected.");
             cancellation.ThrowIfCancellationRequested();
+            if (op.Manifest?.IsVehicle == true || op.Installed?.IsVehicle == true)
+            {
+                await VehiclePackages.Prepare(op, platform, staging, changes, progress, cancellation);
+                continue;
+            }
+
             var old = op.Installed == null ? null : JsonConvert.DeserializeObject<ManagedPlugin>(JsonConvert.SerializeObject(op.Installed));
             var oldFiles = old?.Files ?? new List<string>();
             if (old != null && PluginInventory.Scan().Any(x => x.Path == old.Path && x.Guid != old.Guid))

@@ -1,76 +1,111 @@
-# BigCityLegacy.Api.LegacyAlerts
+[Русский](../../ru-RU/dev-docs/LegacyAlerts_RU.md) | [English](../../en-US/dev-docs/LegacyAlerts_EN.md) | [中文](../../zh-CN/dev-docs/LegacyAlerts_ZH.md)
 
-Клиентский API для диалогов и уведомлений на LegacyUIFramework
+# Alerts
 
-## Публичные сигнатуры
+`BigCityLegacy.Api.LegacyAlerts` показывает уведомления локально и отправляет их клиентам с сервера. Контекстный эквивалент — `context.UI.Alert`.
+
+## LegacyAlertDisplay
+
+| Value | Назначение |
+|---|---|
+| Small | Небольшое окно уведомления. |
+| Large | Большое окно уведомления. |
+| Hint | Временная подсказка без блокировки input и активации курсора. |
+
+
+## LegacyAlertOptions
+
+| Field | Default | Описание |
+|---|---|---|
+| Message / MessageRu | "" / null | Основной текст / русский перевод, до 8000 символов каждый. |
+| Title / TitleRu | "" / null | Заголовок / перевод, до 160 символов. |
+| Display | Small | LegacyAlertDisplay |
+| Duration | 6f | Секунды: 0.1..3600. |
+| HintWidth | 650f | Ширина hint 100..4096, ограничивается экраном. |
+| BlockInput | true | Блокировать ввод для Small/Large; для Hint игнорируется. |
+| Markdown | false | При true содержимое Large разбирается как Markdown; Hint/Small остаются обычным текстом. |
+
+
+### `Show(LegacyAlertOptions options)`
+
+Показывает локальное уведомление с полными настройками. Null запрещён; числовые параметры конечные.
 
 ```csharp
-namespace BigCityLegacy.Api
-{
-    public enum LegacyAlertDisplay { Small, Large, Hint }
-
-    public static class LegacyAlerts
-    {
-        public static void Show(string message,
-            LegacyAlertDisplay display = LegacyAlertDisplay.Small,
-            string title = "", float duration = 6f);
-        public static void ShowLocalized(string message, string messageRu,
-            LegacyAlertDisplay display = LegacyAlertDisplay.Small,
-            string title = "", string titleRu = null, float duration = 6f);
-        public static void Small(string message, string title = "");
-        public static void Large(string message, string title = "");
-        public static void Hint(string message, float duration = 6f);
-    }
-}
+LegacyAlerts.Show(new LegacyAlertOptions {
+    Message="Saved", MessageRu="Сохранено", Display=LegacyAlertDisplay.Hint, HintWidth=480
+});
 ```
 
 
-| Тип | Отображение |
-| --- | --- |
-| `Small` | Перетаскиваемое окно с HintBox. Длинный текст автоматически получает прокрутку; сообщение длиннее 1000 символов в любой из языковых версий переводится в Large. |
-| `Large` | Перетаскиваемое окно со ScrollView, подходящее для правил и длинных текстов. |
-| `Hint` | HintBoxAlt сверху экрана; длительность задаётся в секундах. В BCL используется `ScaleMultiplier = 1.5f`. Новый hint заменяет предыдущий. |
-
-`Small` и `Large` используют `LegacyUIInputBlockMode.Window`: ввод блокируется только в области окна. При показе включается курсор, а после закрытия последнего интерактивного Alert/Dialog восстанавливается его прежнее состояние с учётом других штатных меню. `Hint` использует `LegacyUIInputBlockMode.None`: это неинтерактивное фоновое уведомление, которое не включает курсор, не блокирует управление и не участвует в модальном состоянии. Закрываемые диалоги используют анимации LegacyUIFramework; HintBoxAlt также поддерживает фон и backdrop blur в рамках визуальных настроек BCL. Публичные методы LegacyAlerts не принимают отдельные настройки стиля.
-
-## Пример плагина
+Пример Large с Markdown:
 
 ```csharp
-using BepInEx;
-using BigCityLegacy.Api;
-
-[BepInPlugin("com.example.notifications", "Notification Example", "1.0.0")]
-[BepInDependency("com.bigcitylegacy.baseplugin", "1.4.2")]
-public sealed class NotificationExample : BaseUnityPlugin
-{
-    private void Start()
-    {
-        LegacyAlerts.Small("Operation completed.", "Result");
-        LegacyAlerts.Large("First paragraph.\n\nSecond paragraph.", "Details");
-        LegacyAlerts.Hint("Settings saved.", duration: 5f);
-        LegacyAlerts.Show("Download finished.", LegacyAlertDisplay.Hint,
-            title: "Download", duration: 8f);
-        LegacyAlerts.ShowLocalized("Operation complete", "Операция завершена",
-            LegacyAlertDisplay.Small, title: "Result", titleRu: "Результат");
-    }
-}
+LegacyAlerts.Show(new LegacyAlertOptions {
+    Display=LegacyAlertDisplay.Large, Markdown=true,
+    Message="# Rules\n\nRead the [website](https://example.com)."
+});
 ```
 
 
-`Show` — общий метод; `Small`, `Large` и `Hint` являются сокращениями. Для hint с заголовком используйте `Show` или `ShowLocalized`. У модального окна пустой заголовок заменяется локализованным «Уведомление».
+### `Show(string message, LegacyAlertDisplay display = Small, string title = "", float duration = 6f)`
 
-## Текст, локализация и ограничения
+Краткая форма с параметрами по умолчанию для ширины и блокировки.
 
-`ShowLocalized` принимает основной текст и необязательный русский вариант. Для аргумента `messageRu` нужно явно передать строку или `null`; `titleRu` можно опустить. Русские поля выбираются по текущему языку игры, в том числе при смене языка уже открытого сообщения. Отсутствующий или пустой русский текст/заголовок заменяется соответствующим основным полем. Автоматического перевода нет.
+```csharp
+LegacyAlerts.Show("Saved", LegacyAlertDisplay.Small, "Plugin", 5);
+```
 
-Локальный API принимает обычные C#-строки: `"\n"` — перенос, `"\t"` — табуляция. Строка `"\\n"` содержит обратную косую черту и букву n и повторно не разбирается. Подстановки `{nickname}`, `{reason}` и прочие серверные шаблоны здесь не выполняются. Текст отображается без rich text.
 
-Заголовок ограничен 160 символами, текст — 8000 символами; ограничения проверяются отдельно для обоих языков в единицах `string.Length`. `duration` должен быть конечным числом в диапазоне `0.1..3600` секунд, по умолчанию `6f`; он проверяется для всех типов, но задаёт срок показа только Hint. Недопустимый тип, длина или длительность синхронно вызывают `ArgumentException`. Основные `null`-строки заменяются пустыми.
+### `ShowLocalized(message, messageRu, display = Small, title = "", titleRu = null, duration = 6f)`
 
-Вызовы разрешены из фоновых потоков: API проверяет параметры и помещает сообщение в защищённую очередь, а UI создаётся в главном потоке Unity. Очередь передачи содержит до 32 сообщений; при переполнении удаляется самое старое. Клиентская очередь диалогов также ограничена 32. Длительность Hint отсчитывается при показе. Это клиентский интерфейс; сервер UI не создаёт.
+Строковая форма с английским и русским текстами.
 
-## Связь с серверными Alerts
+```csharp
+LegacyAlerts.ShowLocalized("Saved", "Сохранено", title: "Plugin", titleRu: "Плагин");
+```
 
-Локальный вызов не отправляет сообщение по сети и не читает Alerts.toml. Серверные шаблоны, переменные, команда `alert` и welcome описаны в [документации сервера](../user-docs/server_RU.md). Настройки welcome `updatedAt` и «Не показывать больше» относятся к серверному welcome, а не к публичным методам локального API.
 
-[Документация разработчика](README.md).
+### `Small(string message, string title = "")`
+
+Small с длительностью 6 с и блокировкой ввода.
+
+```csharp
+LegacyAlerts.Small("Saved", "Plugin");
+```
+
+
+### `Large(string message, string title = "")`
+
+Large с длительностью 6 с и блокировкой ввода.
+
+```csharp
+LegacyAlerts.Large("Operation complete", "Plugin");
+```
+
+
+### `Hint(string message, float duration = 6f)`
+
+Подсказка с шириной по умолчанию, без блокировки ввода.
+
+```csharp
+LegacyAlerts.Hint("Added to queue", 3);
+```
+
+
+### `SendTo(LegacyNetworkPeer peer, LegacyAlertOptions options)`
+
+Только сервер и Unity-поток. Отправляет клиенту уведомление и возвращает bool постановки в очередь; подтверждения отображения нет. Используйте peer из context.UI.Clients.
+
+```csharp
+foreach (var peer in context.UI.Clients)
+    LegacyAlerts.SendTo(peer, new LegacyAlertOptions { Message="Server notice", BlockInput=false });
+```
+
+
+## Локальные и сетевые ограничения
+
+Статические локальные Show/ShowLocalized/Small/Large/Hint допускают вызов из рабочего потока и ставят уведомление в очередь. Локальная очередь хранит 32 элемента, вытесняя старейший. Контекстные вызовы требуют Unity-потока. Сетевой JSON ограничен 16 КиБ UTF-8; клиент должен поддерживать Native UI API. Для русского языка используются непустые *Ru поля, иначе основной текст.
+
+---
+
+[API index](README.md)

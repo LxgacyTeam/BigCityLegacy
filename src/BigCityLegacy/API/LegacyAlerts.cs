@@ -21,6 +21,13 @@ namespace BigCityLegacy.Api
             alert.Validate();
             lock (pending) { if (pending.Count >= 32) pending.Dequeue(); pending.Enqueue(alert); }
         }
+        internal static LegacyAlertMessage Validate(LegacyAlertOptions options)
+        {
+            if(options==null)throw new ArgumentNullException(nameof(options));
+            var alert=new LegacyAlertMessage {Message=options.Message,MessageRu=options.MessageRu,Title=options.Title,TitleRu=options.TitleRu,Display=options.Display,Duration=options.Duration,HintWidth=options.HintWidth,BlockInput=options.BlockInput,Markdown=options.Markdown};alert.Validate();return alert;
+        }
+        public static void Show(LegacyAlertOptions options) { Enqueue(Validate(options)); }
+        public static bool SendTo(LegacyNetworkPeer peer,LegacyAlertOptions options) { return LegacyNativeUINetwork.Alert(peer,options); }
         public static void Small(string message, string title = "") { Show(message, LegacyAlertDisplay.Small, title); }
         public static void Large(string message, string title = "") { Show(message, LegacyAlertDisplay.Large, title); }
         public static void Hint(string message, float duration = 6f) { Show(message, LegacyAlertDisplay.Hint, "", duration); }
@@ -31,15 +38,17 @@ namespace BigCityLegacy.Api
 internal sealed class LegacyAlertMessage
 {
     internal string Title = "", Message = "", TitleRu, MessageRu;
-    internal bool IsWelcome;
+    internal bool IsWelcome, Markdown;
     internal long UpdatedAt;
     internal string ServerKey;
     internal string Text(bool russian) { return russian && !string.IsNullOrEmpty(MessageRu) ? MessageRu : Message; }
     internal string Caption(bool russian) { return russian && !string.IsNullOrEmpty(TitleRu) ? TitleRu : Title; }
     internal BigCityLegacy.Api.LegacyAlertDisplay Display;
-    internal float Duration = 6f;
+    internal float Duration = 6f, HintWidth = 650f;
+    internal bool BlockInput = true;
     internal void Validate()
     {
+        if (float.IsNaN(HintWidth)||float.IsInfinity(HintWidth)||HintWidth<100||HintWidth>4096)throw new ArgumentException("Hint width must be 100..4096.");
         if (Title == null || Title.Length > 160 || Message == null || Message.Length > 8000 ||
             (TitleRu ?? "").Length > 160 || (MessageRu ?? "").Length > 8000 || UpdatedAt < 0 || UpdatedAt > 253402300799L)
             throw new ArgumentException("Alert title/body limit is 160/8000 characters.");

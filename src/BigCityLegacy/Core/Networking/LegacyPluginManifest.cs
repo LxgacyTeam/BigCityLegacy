@@ -8,6 +8,8 @@ internal sealed class LegacyPluginRecord
 {
     public string Guid, Version, Name;
     public bool SupportsActivation, IsEnabled=true, RequiresRestart;
+    public int ApiProtocol, PluginProtocol;
+    public BigCityLegacy.Api.LegacyPluginFeatureLevel FeatureLevel;
 }
 
 // No JSON deserialization or compressed data on the admission path. All lengths are bounded.
@@ -15,6 +17,7 @@ internal static class LegacyPluginManifest
 {
     internal const string Attribute = "BCLPluginsV1";
     internal const string VersionAttribute = "BCLVersion";
+    internal const string ManagerInstallAttribute = "BCLManagerV1";
     internal const int MaxPlugins = 256, MaxBytes = 20000, MaxXmlBytes = 30000;
     private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
     internal static string Encode(IList<LegacyPluginRecord> records)
@@ -89,20 +92,34 @@ internal static class LegacyPluginManifest
         bool controllable=false;foreach(var plugin in records)controllable|=plugin.SupportsActivation;
         document.DocumentElement.RemoveAttribute(LegacyActivationReport.Attribute);
         if(controllable) document.DocumentElement.SetAttribute(LegacyActivationReport.Attribute,LegacyActivationReport.Encode(records));
+        document.DocumentElement.SetAttribute(LegacyApiCapabilities.Attribute, Convert.ToBase64String(LegacyApiCapabilities.EncodeBytes(records, BigCityLegacy.Api.LegacyPluginApi.TransportProtocolVersion)));
+        document.DocumentElement.SetAttribute(ManagerInstallAttribute, "1");
         string result = document.OuterXml;
         if (Utf8.GetByteCount(result) > MaxXmlBytes) throw new FormatException("Player XML and plugin manifest exceed 30000 bytes.");
         return result;
     }
     internal static List<LegacyPluginRecord> Extract(ref string xml, out bool advertised, out string bclVersion)
+    { return Extract(ref xml, out advertised, out bclVersion, out _); }
+    internal static List<LegacyPluginRecord> Extract(ref string xml, out bool advertised, out string bclVersion, out int transportProtocol)
+    { return Extract(ref xml, out advertised, out bclVersion, out transportProtocol, out _); }
+    internal static List<LegacyPluginRecord> Extract(ref string xml, out bool advertised, out string bclVersion, out int transportProtocol, out bool managerInstall)
     {
+        transportProtocol = 0; managerInstall = false;
         var document = LoadXml(xml); advertised = document.DocumentElement.HasAttribute(Attribute);
+        if (document.DocumentElement.HasAttribute(ManagerInstallAttribute))
+        {
+            if (!advertised || document.DocumentElement.GetAttribute(ManagerInstallAttribute) != "1") throw new FormatException("Invalid manager capability.");
+            managerInstall = true; document.DocumentElement.RemoveAttribute(ManagerInstallAttribute);
+        }
+        string capabilities = document.DocumentElement.HasAttribute(LegacyApiCapabilities.Attribute) ? document.DocumentElement.GetAttribute(LegacyApiCapabilities.Attribute) : null;
+        document.DocumentElement.RemoveAttribute(LegacyApiCapabilities.Attribute);
         string activation=document.DocumentElement.HasAttribute(LegacyActivationReport.Attribute) ? document.DocumentElement.GetAttribute(LegacyActivationReport.Attribute) : null;
         document.DocumentElement.RemoveAttribute(LegacyActivationReport.Attribute);
         bclVersion = document.DocumentElement.HasAttribute(VersionAttribute) ? document.DocumentElement.GetAttribute(VersionAttribute) : null;
         if (bclVersion != null) { LegacyPluginVersion.Parse(bclVersion); document.DocumentElement.RemoveAttribute(VersionAttribute); }
-        if (!advertised) { if(activation!=null)throw new FormatException("Activation state requires a plugin manifest.");xml = document.OuterXml; return null; }
+        if (!advertised) { if(activation!=null || capabilities!=null)throw new FormatException("Activation state requires a plugin manifest.");xml = document.OuterXml; return null; }
         string value = document.DocumentElement.GetAttribute(Attribute);
         document.DocumentElement.RemoveAttribute(Attribute); xml = document.OuterXml;
-        var plugins=Decode(value);LegacyActivationReport.Apply(activation,plugins);return plugins;
+        var plugins=Decode(value);LegacyActivationReport.Apply(activation,plugins); LegacyApiCapabilities.Apply(capabilities, plugins, out transportProtocol); return plugins;
     }
 }

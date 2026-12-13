@@ -20,7 +20,11 @@ internal static class LegacyActivationReport
         for(int i=0;i<plugins.Count;i++)
         {
             byte flags=data[i+3];if(flags>7 || (flags&1)==0 && flags!=0)throw new FormatException("Invalid activation flags.");
-            plugins[i].SupportsActivation=(flags&1)!=0;plugins[i].IsEnabled=(flags&2)!=0;plugins[i].RequiresRestart=(flags&4)!=0;
+            var plugin = plugins[i];
+            plugin.SupportsActivation = (flags & 1) != 0;
+            // A zero byte means activation is unsupported. In that case the installed plugin is active.
+            plugin.IsEnabled = !plugin.SupportsActivation || (flags & 2) != 0;
+            plugin.RequiresRestart = (flags & 4) != 0;
         }
     }
 }

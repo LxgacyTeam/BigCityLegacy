@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
@@ -98,9 +98,12 @@ internal static class SocialLinkRewardPatches
 
         GiveReward(__instance.type, reward);
 
-        if (!string.IsNullOrEmpty(url))
+        string openedKey = "BCL.SocialLinkOpened." + __instance.type;
+        if (!string.IsNullOrEmpty(url) && PlayerPrefs.GetInt(openedKey, 0) == 0)
         {
             Application.OpenURL(url);
+            PlayerPrefs.SetInt(openedKey, 1);
+            PlayerPrefs.Save();
         }
 
         return false;

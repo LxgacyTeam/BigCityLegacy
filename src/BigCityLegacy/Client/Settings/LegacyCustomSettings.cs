@@ -1,11 +1,71 @@
-﻿using UnityEngine;
+using System;
+using UnityEngine;
 
 internal static class LegacyCustomSettings
 {
     private const string F6SpawnModeKey = "BigCityLegacy.F6_SpawnMode";
 
-    internal static void Register()
+    internal static void Register() { LegacySettingsMenuHelper.RegisteringInternal=true;try { RegisterCore(); } finally {LegacySettingsMenuHelper.RegisteringInternal=false;} }
+    private static void RegisterCore()
     {
+        LegacySettingsMenuHelper.RegisterTextChoice("user.message_distance", "User",
+            new LegacyLocalizedText("Message distance limit", "Ограничение дистанции сообщений"),
+            LegacyTextChoiceSettingBinding.PlayerPrefsIndex("BCL.Chat.Distance", 2, new[] {
+                new LegacyLocalizedText("Off", "Выкл"), new LegacyLocalizedText("250 m", "250м"),
+                new LegacyLocalizedText("500 m", "500м"), new LegacyLocalizedText("1000 m", "1000м") }));
+        LegacySettingsMenuHelper.RegisterToggle("user.vehicle_obstacles", "User",
+            new LegacyLocalizedText("Check obstacles when entering vehicles", "Учет препятствий при посадке в авто"),
+            LegacyBoolSettingBinding.PlayerPrefs("BCL.Vehicle.Obstacles", true));
+        if (!Application.isMobilePlatform)
+        {
+            LegacySettingsMenuHelper.RegisterTextChoice("user.minimap_visibility", "User",
+                new LegacyLocalizedText("Show minimap", "Показать Мини Карту"),
+                new LegacyTextChoiceSettingBinding
+                {
+                    GetIndex = () => LegacyMapLayoutPatches.VisibilityIndex,
+                    SetIndex = LegacyMapLayoutPatches.SetVisibility,
+                    LocalizedValues = new[]
+                    {
+                        new LegacyLocalizedText("Off", "Выкл"),
+                        new LegacyLocalizedText("Right", "Справа"),
+                        new LegacyLocalizedText("Left", "Слева")
+                    }
+                });
+            LegacySettingsMenuHelper.HideStockItem("User", "ShowGui", LegacySettingsGroupMatchMode.NameEquals);
+
+            LegacySettingsMenuHelper.RegisterTextChoice("render.display_mode", "Render",
+                new LegacyLocalizedText("Fullscreen mode", "Полноэкранный режим"),
+                new LegacyTextChoiceSettingBinding
+                {
+                    GetIndex = () => LegacyDisplayPatches.ModeIndex,
+                    SetIndex = LegacyDisplayPatches.ChangeMode,
+                    LocalizedValues = new[]
+                    {
+                        new LegacyLocalizedText("Windowed", "Окно"),
+                        new LegacyLocalizedText("Borderless window", "Окно без рамок"),
+                        new LegacyLocalizedText("Fullscreen", "Полный экран")
+                    }
+                }, sort: "top").BeforeStock = true;
+            LegacySettingsMenuHelper.HideStockItem("Render", "FullScrean", LegacySettingsGroupMatchMode.NameEquals);
+        }
+
+        LegacySettingsMenuHelper.RegisterSlider("render.camera_fov", "Render",
+            new LegacyLocalizedText("Camera FOV adjustment", "Поправка FOV камеры"),
+            LegacyFloatSettingBinding.PlayerPrefs(LegacyDisplayPatches.FovKey, 0f, -20f, 35f, wholeNumbers: true),
+            sort: "top").BeforeStock = true;
+
+        LegacySettingsMenuHelper.RegisterTextChoice("user.minimap_size", "User",
+            new LegacyLocalizedText("Minimap size", "Размер миникарты"),
+            LegacyTextChoiceSettingBinding.PlayerPrefsIndex(LegacyMapLayoutPatches.SizeKey, 0, new[]
+            {
+                new LegacyLocalizedText("Normal", "Обычный"), new LegacyLocalizedText("Small (75%)", "Малый (75%)")
+            }));
+
+        LegacySettingsMenuHelper.RegisterToggle("render.ground_lod", "Render",
+            new LegacyLocalizedText("Ground LOD", "Ground LOD"),
+            LegacyBoolSettingBinding.PlayerPrefs(LegacyReflectionAndGroundPatches.GroundLodKey, true,
+                onChanged: LegacyReflectionAndGroundPatches.ApplyGroundLod));
+
         LegacyMasterClient.EnsureStartupMode();
         LegacySettingsMenuHelper.RegisterTextChoice(
             id: "user.master_autoresolve",
@@ -77,18 +137,18 @@ internal static class LegacyCustomSettings
                 Set = LegacyWeatherLock.SetEnabled,
                 OnLocalizedText = new LegacyLocalizedText("On", "Да"),
                 OffLocalizedText = new LegacyLocalizedText("Off", "Выкл")
-            });
-        weatherLock.UseAnchoredPosition = false;
-        weatherLock.OnCreated = PlaceWeatherLockUnderWeatherRow;
+            },
+            sort: "top");
+        //weatherLock.UseAnchoredPosition = false;
 
         LegacySettingsMenuItem profile = LegacySettingsMenuHelper.RegisterButton(
             id: "todo.player_profile",
             group: "TODO",
             position: Vector2.zero,
             label: new LegacyLocalizedText("Player profile", "Профиль игрока"),
+            sort: "bottom",
             action: LegacyProfileWindow.Show);
-        profile.UseAnchoredPosition = false;
-        profile.OnCreated = PlaceProfileUnderWeatherLock;
+        //profile.UseAnchoredPosition = false;
 
         LegacySettingsMenuItem about = LegacySettingsMenuHelper.RegisterButton(
             id: "user.about",
@@ -102,52 +162,12 @@ internal static class LegacyCustomSettings
             label: new LegacyLocalizedText("Plugin Manager", "Менеджер плагинов"), action: LegacyPluginManager.ShowFromSettings);
         manager.OnCreated = PluginManagerMenuButtons.BindSetting;
 
+        LegacySettingsMenuHelper.OverrideStockItem("TODO", "BonusBoxesInRace", null, null, "middle");
+        LegacySettingsMenuHelper.OverrideStockItem("TODO", "Remove Setting Saves", "half", null, "bottom");
+        LegacySettingsMenuHelper.OverrideStockItem("TODO", "Remove All Game Saves", "half", null, "bottom");
+
         // Use HideStockItem ONLY AFTER registering custom elements.
         LegacySettingsMenuHelper.HideStockItem("User", "Restore Purchases");
         LegacySettingsMenuHelper.HideStockItem("User", "Change Button Poses");
     }
-
-    private static void PlaceProfileUnderWeatherLock(GameObject clone)
-    {
-        if (!clone || !clone.transform.parent) return;
-        Transform anchor = clone.transform.parent.Find("BigCityLegacySetting_todo.weather_lock") ?? clone.transform.parent.Find("TimeWeather");
-        RectTransform row = anchor as RectTransform, target = clone.transform as RectTransform;
-        if (!row || !target) return;
-        float shift = row.sizeDelta.y + 8f;
-        target.anchoredPosition = row.anchoredPosition - new Vector2(0f, shift);
-        foreach (Transform sibling in clone.transform.parent)
-        {
-            if (sibling == anchor || sibling == clone.transform) continue;
-            RectTransform rect = sibling as RectTransform;
-            if (rect && rect.anchoredPosition.y < row.anchoredPosition.y - 1f) rect.anchoredPosition -= new Vector2(0f, shift);
-        }
-    }
-
-    private static void PlaceWeatherLockUnderWeatherRow(GameObject clone)
-    {
-        if (!clone) return;
-        Transform parent = clone.transform.parent;
-        if (!parent) return;
-        Transform anchor = parent.Find("TimeWeather");
-        if (!anchor)
-        {
-            anchor = parent.Find("BonusBoxesInRace");
-        }
-        if (!anchor) return;
-        RectTransform anchorRect = anchor as RectTransform;
-        RectTransform cloneRect = clone.transform as RectTransform;
-        if (!anchorRect || !cloneRect) return;
-        float shift = anchorRect.sizeDelta.y + 8f;
-        cloneRect.anchoredPosition = new Vector2(anchorRect.anchoredPosition.x, anchorRect.anchoredPosition.y - shift);
-        foreach (Transform sib in parent)
-        {
-            if (sib == anchor || sib == clone.transform) continue;
-            RectTransform r = sib as RectTransform;
-            if (r && r.anchoredPosition.y < anchorRect.anchoredPosition.y - 1f)
-            {
-                r.anchoredPosition -= new Vector2(0f, shift);
-            }
-        }
-    }
-
 }

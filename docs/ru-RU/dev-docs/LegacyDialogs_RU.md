@@ -1,61 +1,79 @@
-# BigCityLegacy.Api.LegacyDialogs и LegacyGame
+[Русский](../../ru-RU/dev-docs/LegacyDialogs_RU.md) | [English](../../en-US/dev-docs/LegacyDialogs_EN.md) | [中文](../../zh-CN/dev-docs/LegacyDialogs_ZH.md)
 
-## Диалог с результатом
+# Dialogs / restart
 
-`Task<bool> LegacyDialogs.ShowAsync(LegacyDialogOptions options)` ставит диалог в очередь и возвращает `true` после Yes, `false` после No, закрытия крестиком или отключения UI. Результат выдаётся после завершения анимации закрытия. `void LegacyDialogs.Show(LegacyDialogOptions options, Action<bool> completed)` — вариант с callback в главном потоке Unity.
+`LegacyDialogs` получает подтверждение пользователя. Возвращаемый bool — выбор кнопки, а не разрешение на серверное действие. Пространство имён: `BigCityLegacy.Api`.
+
+## LegacyDialogOptions
+
+| Field | Default | Описание |
+|---|---|---|
+| Title / TitleRu | "" / null | Заголовок / перевод; до 160 символов. |
+| Message / MessageRu | "" / null | Текст / перевод; до 8000 символов. |
+| NoBtnText / NoBtnTextRu | null | Подпись отрицательной кнопки / перевод; до 80 символов. Пустое значение использует штатную подпись. |
+| YesBtnText / YesBtnTextRu | null | Подпись подтверждения / перевод; до 80 символов. |
+| NoBtnType / YesBtnType | Normal | LegacyDialogButtonType: Normal, Green, Danger |
+| BlockInput | true | Блокировать игровой ввод; false сохраняет взаимодействие с диалогом без блокировки игры. |
+
+
+### `LegacyDialogs.ShowAsync(LegacyDialogOptions options)`
+
+Ставит локальный диалог в очередь и возвращает Task<bool>. true — подтверждение; false — отказ/закрытие. Null запрещён. Статический локальный вызов допускает рабочий поток.
 
 ```csharp
-using BigCityLegacy.Api;
-
-private async void AskToRemove()
-{
-    bool yes = await LegacyDialogs.ShowAsync(new LegacyDialogOptions
-    {
-        Title = "Remove preset", TitleRu = "Удаление пресета",
-        Message = "Remove the selected preset?", MessageRu = "Удалить выбранный пресет?",
-        NoBtnText = "Keep", NoBtnTextRu = "Оставить",
-        YesBtnText = "Remove", YesBtnTextRu = "Удалить",
-        NoBtnType = LegacyDialogButtonType.Normal,
-        YesBtnType = LegacyDialogButtonType.Danger
-    });
-    if (yes)
-    {
-        // Remove the preset in the plugin's own code.
-    }
-}
+bool accepted = await LegacyDialogs.ShowAsync(new LegacyDialogOptions {
+    Title="Delete item", Message="Delete this item?",
+    YesBtnText="Delete", YesBtnType=LegacyDialogButtonType.Danger
+});
 ```
 
-`LegacyDialogOptions` содержит публичные поля:
 
-| Поле | Назначение |
-| --- | --- |
-| `Title`, `Message` | Заголовок и текст; по умолчанию пустые строки. |
-| `NoBtnText`, `YesBtnText` | Подписи; `null` выбирает локализованные No/Yes. |
-| `NoBtnType`, `YesBtnType` | `LegacyDialogButtonType.Normal`, `.Green` или `.Danger`; по умолчанию Normal. |
-| `TitleRu`, `MessageRu`, `NoBtnTextRu`, `YesBtnTextRu` | Необязательные русские варианты по языку игры. Пустое поле заменяется основным. |
+### `LegacyDialogs.Show(LegacyDialogOptions options, Action<bool> completed)`
 
-Текст отображается в HintBox; большой объём получает `LegacyUIScrollView`. Rich text отключён. `\n` и `\t` передавайте как обычные C# escape-последовательности; серверные подстановки `{nickname}` здесь не выполняются. Ограничения отдельно для каждого языка: заголовок 160, сообщение 8000, подпись кнопки 80 символов (`string.Length`). Неверные значения и типы кнопок вызывают `ArgumentException`; `null` options/callback — `ArgumentNullException`.
+Callback-форма локального диалога. completed вызывается в Unity-потоке. Передайте ненулевой callback.
 
-Параметры копируются при постановке, последующее изменение объекта options не меняет диалог. Методы можно вызвать из фонового потока; UI работает в главном. Очередь до 32 ожидающих диалогов; переполнение вызывает `InvalidOperationException`. Используйте `await`, не `.Result`/`.Wait()` в главном потоке. Это клиентский API; сервер UI не создаёт.
+```csharp
+LegacyDialogs.Show(new LegacyDialogOptions { Message="Continue?" },
+    accepted => context.Logger.LogInfo(accepted));
+```
 
-## Ввод и курсор
 
-Все диалоги и [Alerts](LegacyAlerts_RU.md), включая hint, используют `LegacyUIInputBlockMode.Window`: блокируется ввод в области окна, а не весь экран. При показе включается игровой курсор. Он остаётся видимым до закрытия последнего такого окна, включая fade; если до их открытия был скрыт, восстанавливается скрытое состояние с учётом других штатных меню. Несколько одновременно показанных Alerts и Dialogs не отнимают курсор друг у друга.
+### `LegacyDialogs.ShowAsync(LegacyNetworkPeer peer, LegacyDialogOptions options, float timeoutSeconds = 120)`
+
+Только сервер и Unity-поток. Ожидает ответ указанного BCL-клиента. Допустимый тайм-аут 1..3600 с. Для привязки ожидания к плагину используйте context.UI.DialogAsync(peer,...).
+
+```csharp
+bool accepted = await LegacyDialogs.ShowAsync(peer,
+    new LegacyDialogOptions { Message="Join this event?" }, timeoutSeconds: 30);
+```
+
+
+## Ошибки и ограничения
+
+Не используйте Result/Wait в Unity-потоке. Локальная очередь — 32 диалога, переполнение даёт InvalidOperationException. Сеть — максимум 64 ожидающих диалога и JSON до 16 КиБ UTF-8. Разрыв/невозможность отправки и тайм-аут завершают Task ошибкой; это не false. Клиенту не нужен вызывающий плагин, но необходим поддерживаемый Native UI API. После await при необходимости используйте context.InvokeAsync для работы с Unity.
+
 
 ## Перезапуск игры
 
-`Task<bool> LegacyGame.RestartAsync(bool confirm = true)` предлагает перезагрузить игру для применения изменений. `confirm: false` пропускает диалог. `LegacyGame.IsRestarting` показывает принятую текущую попытку перезапуска.
+`LegacyGame`
+
+
+### `LegacyGame.RestartAsync(bool confirm = true)`
+
+Возвращает Task<bool>. По умолчанию сначала запрашивает подтверждение; отказ возвращает false. Без подтверждения начинает перезапуск сразу. Не вызывайте перезапуск внутри Enable/Disable Activation API.
 
 ```csharp
-bool accepted = await LegacyGame.RestartAsync(); // Ask for confirmation.
-bool acceptedQuietly = await LegacyGame.RestartAsync(confirm: false);
-bool restarting = LegacyGame.IsRestarting;
+bool started = await LegacyGame.RestartAsync(confirm: true);
 ```
 
-`false` означает отказ от диалога. `true` означает, что помощник запущен и старому процессу отправлен запрос выхода; это не подтверждение успешного запуска нового процесса. Ошибка подготовки завершает Task исключением. Отказ игры завершаться отменяет ожидающий помощник и выводит Alert. Повторный параллельный перезапуск запрещён.
 
-Хелпер предназначен для standalone-клиента, не для dedicated-сервера или Unity Editor. Он сохраняет исполняемый файл, рабочую папку и аргументы запуска; внешний помощник ждёт завершения старого процесса. На Windows сохраняется окружение загрузчика, сбрасываются служебные флаги Doorstop и после выхода удаляется только маркер `maybe_bad_settings`, чтобы штатная проверка аварийного запуска не сбрасывала графику. На Linux при наличии используется `run_bepinex.sh`; без него запускается исходный исполняемый файл. Профиль игрока не импортируется и не заменяется. Плагин отвечает за сохранение собственных настроек до вызова хелпера.
+## LegacyGame.IsRestarting
 
-API активации плагинов сам вызывает один тихий перезапуск после согласия пользователя на всю группу изменений. Для обычного меню настройки можно непосредственно вызвать `await LegacyGame.RestartAsync()`.
+Read-only bool: перезапуск уже выполняется.
+```csharp
+if (!LegacyGame.IsRestarting) await LegacyGame.RestartAsync();
+```
 
-[Документация разработчика](README.md).
+---
+
+[API index](README.md)

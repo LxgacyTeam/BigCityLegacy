@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -243,7 +243,7 @@ internal static class LegacyServerConfig
             {
                 if (!(value is long) || (long)value < 1 || (long)value > 65535) throw Error(i, key + " must be an integer in 1..65535.");
             }
-            if (new[] { "-maxConn", "-maxCars", "-maxCarsByPlayer", "-maxNikLength", "-serverMaxPendingBuffers" }.Contains(key, StringComparer.OrdinalIgnoreCase))
+            if (new[] { "-maxConn", "-maxCars", "-maxCarsByPlayer", "-maxBombs", "-maxBombsByPlayer", "-maxNikLength", "-serverMaxPendingBuffers" }.Contains(key, StringComparer.OrdinalIgnoreCase))
             {
                 if (!(value is long) || (long)value < 0 || (key.Equals("-maxConn", StringComparison.OrdinalIgnoreCase) &&
                     ((long)value < 1 || (long)value > 100))) throw Error(i, "Invalid limit " + key);
@@ -362,5 +362,5 @@ internal static class LegacyServerConfig
         }
         return result;
     }
-    internal const string DefaultText = "# BigCityLegacy server configuration. CLI arguments override these values. \n# Keys match launch options without the leading '-'.\n\n[server]\nport = 7800\nmaxConn = 16\nMode = \"None\"\nlang = \"en\"\nmaxCars = 100\nmaxCarsByPlayer = 15\nmaxVinylLayers = 1024\nCarSpawnTimeout = 1000\nmaxNikLength = 20\nidleKickTimeout = \"120s\"\ndisconnectedKickTimeout = \"30s\"\nnoChatEvents = false\nnoKillChat = false\nnoCsDamageCooldown = false\nuseVanillaRespawn = false\nrequireFingerprint = false\n\n[plugins]\nnoPluginsPolicyAndAlerts = false\n\n[mirror]\nmasterServer = true\nmasterPort = 35000\nmasterDebug = false\n\n[files]\n# Relative paths resolve from the game directory. Empty values use defaults.\nserversList = ''\neventsDir = ''\nrespawnPoints = ''\nbanList = ''\npluginsPolicy = ''\nalerts = ''\n\n[console]\nnoServerConsole = false\nnoServerCli = false\nverboseServerConsole = false\nnoUpdCheck = false\n\n[logging]\n# Empty logsDir uses BigCityLegacy/logs; relative paths resolve from the game directory.\nlogsDir = ''\nnoLogging = false\nchatLogging = false\nplayersLogging = false\nplayersLogPlugins = false\nlogLevel = \"Log\"\ncsDiagnostics = false\ncsDiagnosticsMaxShotsPerSecond = 60\n";
+    internal const string DefaultText = "# BigCityLegacy server configuration. CLI arguments override these values. \n# Keys match launch options without the leading '-'.\n\n[server]\nport = 7800\nmaxConn = 16\nMode = \"None\"\nlang = \"en\"\nmaxCars = 100\nmaxCarsByPlayer = 15\nmaxBombs = 1000\nmaxBombsByPlayer = 100\nmaxVinylLayers = 1024\nCarSpawnTimeout = 1000\nmaxNikLength = 20\nidleKickTimeout = \"120s\"\ndisconnectedKickTimeout = \"30s\"\nnoChatEvents = false\nnoKillChat = false\nnoCsDamageCooldown = false\nuseVanillaRespawn = false\nrequireFingerprint = false\n\n[plugins]\nnoPluginsPolicyAndAlerts = false\n\n[mirror]\nmasterServer = true\nmasterPort = 35000\nmasterDebug = false\n\n[files]\n# Relative paths resolve from the game directory. Empty values use defaults.\nserversList = ''\neventsDir = ''\nrespawnPoints = ''\nbanList = ''\npluginsPolicy = ''\nalerts = ''\n\n[console]\nnoServerConsole = false\nnoServerCli = false\nverboseServerConsole = false\nnoUpdCheck = false\n\n[logging]\n# Empty logsDir uses BigCityLegacy/logs; relative paths resolve from the game directory.\nlogsDir = ''\nnoLogging = false\nchatLogging = false\nplayersLogging = false\nplayersLogPlugins = false\nlogLevel = \"Log\"\ncsDiagnostics = false\ncsDiagnosticsMaxShotsPerSecond = 60\n";
 }

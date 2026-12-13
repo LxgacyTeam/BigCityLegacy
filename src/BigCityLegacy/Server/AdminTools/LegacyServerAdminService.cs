@@ -296,7 +296,7 @@ internal static class LegacyServerAdminService
         { error = "Player has no spawned character."; return false; }
         PlayerControl player = input.input.currentPlayer;
         if (!player.isAlive) { error = "The player is already dead."; return false; }
-        player.SetLive(0f, false, WhoKill.Init(player, Weapone.Type.Unknow));
+        LegacyPluginApiHost.Authoritative(() => player.SetLive(0f, false, WhoKill.Init(player, Weapone.Type.Unknow)));
         LegacyAdminNotifications.Player(playerId, "You were killed by an administrator.", "Вы были убиты администратором.");
         return true;
     }

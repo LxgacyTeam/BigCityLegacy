@@ -12,6 +12,8 @@ internal sealed class ManagedPlugin
 {
     public string Guid, Name, Version, Path;
     public bool Disabled;
+    public bool IsVehicle => Manifest != null && Manifest.IsVehicle;
+
     public LegacyPluginManifestInfo Manifest;
     public List<string> Files = new List<string>();
     public bool Protected => Guid == BigCityLegacyPlugin.PluginGuid;
@@ -100,6 +102,7 @@ internal static class PluginInventory
             list.Add(item);
         }
 
+        list.AddRange(VehiclePackages.Scan());
         return list.OrderBy(x => x.Name).ToList();
     }
 

@@ -1,76 +1,111 @@
-# BigCityLegacy.Api.LegacyAlerts
+[Русский](../../ru-RU/dev-docs/LegacyAlerts_RU.md) | [English](../../en-US/dev-docs/LegacyAlerts_EN.md) | [中文](../../zh-CN/dev-docs/LegacyAlerts_ZH.md)
 
-BigCityLegacy 1.4.2 client API for LegacyUIFramework dialogs and notifications.
+# Alerts
 
-## Public signatures
+`BigCityLegacy.Api.LegacyAlerts` shows local notifications and sends them from servers to clients. The context equivalent is `context.UI.Alert`.
+
+## LegacyAlertDisplay
+
+| Value | Purpose |
+|---|---|
+| Small | Small notification window. |
+| Large | Large notification window. |
+| Hint | Timed hint that never blocks input or activates the cursor. |
+
+
+## LegacyAlertOptions
+
+| Field | Default | Description |
+|---|---|---|
+| Message / MessageRu | "" / null | Body / Russian translation, at most 8000 characters each. |
+| Title / TitleRu | "" / null | Title / translation, up to 160 characters each. |
+| Display | Small | LegacyAlertDisplay |
+| Duration | 6f | Seconds: 0.1..3600. |
+| HintWidth | 650f | Hint width 100..4096, clamped to the screen. |
+| BlockInput | true | Block input for Small/Large; ignored for Hint. |
+| Markdown | false | When true, Large content uses Markdown; Hint/Small remain plain text. |
+
+
+### `Show(LegacyAlertOptions options)`
+
+Shows a local notification with all options. Null and nonfinite numeric values are rejected.
 
 ```csharp
-namespace BigCityLegacy.Api
-{
-    public enum LegacyAlertDisplay { Small, Large, Hint }
-
-    public static class LegacyAlerts
-    {
-        public static void Show(string message,
-            LegacyAlertDisplay display = LegacyAlertDisplay.Small,
-            string title = "", float duration = 6f);
-        public static void ShowLocalized(string message, string messageRu,
-            LegacyAlertDisplay display = LegacyAlertDisplay.Small,
-            string title = "", string titleRu = null, float duration = 6f);
-        public static void Small(string message, string title = "");
-        public static void Large(string message, string title = "");
-        public static void Hint(string message, float duration = 6f);
-    }
-}
+LegacyAlerts.Show(new LegacyAlertOptions {
+    Message="Saved", MessageRu="Сохранено", Display=LegacyAlertDisplay.Hint, HintWidth=480
+});
 ```
 
 
-| Type | Display |
-| --- | --- |
-| `Small` | Draggable window with a HintBox. Long content gains scrolling; a message longer than 1000 characters in either language switches to Large. |
-| `Large` | Draggable window with a ScrollView, suitable for rules and long text. |
-| `Hint` | HintBoxAlt at the top of the screen, timed in seconds. BCL uses `ScaleMultiplier = 1.5f`. A new hint replaces the previous one. |
-
-`Small` and `Large` use `LegacyUIInputBlockMode.Window`: input is blocked only within the window. The cursor is shown, then its previous state is restored after the last interactive Alert/Dialog closes, while respecting other native menus. `Hint` uses `LegacyUIInputBlockMode.None`: it is a noninteractive background notification that does not enable the cursor, block player controls or contribute to modal state. Dialogs use LegacyUIFramework animations; HintBoxAlt also supports backgrounds and backdrop blur through BCL's visual settings. The public LegacyAlerts methods do not expose per-message style options.
-
-## Plugin example
+Large Markdown example:
 
 ```csharp
-using BepInEx;
-using BigCityLegacy.Api;
-
-[BepInPlugin("com.example.notifications", "Notification Example", "1.0.0")]
-[BepInDependency("com.bigcitylegacy.baseplugin", "1.4.2")]
-public sealed class NotificationExample : BaseUnityPlugin
-{
-    private void Start()
-    {
-        LegacyAlerts.Small("Operation completed.", "Result");
-        LegacyAlerts.Large("First paragraph.\n\nSecond paragraph.", "Details");
-        LegacyAlerts.Hint("Settings saved.", duration: 5f);
-        LegacyAlerts.Show("Download finished.", LegacyAlertDisplay.Hint,
-            title: "Download", duration: 8f);
-        LegacyAlerts.ShowLocalized("Operation complete", "Операция завершена",
-            LegacyAlertDisplay.Small, title: "Result", titleRu: "Результат");
-    }
-}
+LegacyAlerts.Show(new LegacyAlertOptions {
+    Display=LegacyAlertDisplay.Large, Markdown=true,
+    Message="# Rules\n\nRead the [website](https://example.com)."
+});
 ```
 
 
-`Show` is the general method; `Small`, `Large` and `Hint` are shortcuts. Use `Show` or `ShowLocalized` for a hint with a title. An empty modal title is replaced by the localized “Notification”.
+### `Show(string message, LegacyAlertDisplay display = Small, string title = "", float duration = 6f)`
 
-## Text, localization and limits
+Convenience form with default width and blocking.
 
-`ShowLocalized` takes primary text and an optional Russian variant. The `messageRu` argument must explicitly receive a string or `null`; `titleRu` can be omitted. Russian fields are selected by the current game language, including when the language changes while the message is open. Missing or empty Russian text/title falls back to its corresponding primary field. Text is not translated automatically.
+```csharp
+LegacyAlerts.Show("Saved", LegacyAlertDisplay.Small, "Plugin", 5);
+```
 
-The local API accepts normal C# strings: `"\n"` is a newline and `"\t"` is a tab. `"\\n"` contains a backslash and the letter n and is not decoded again. Server placeholders such as `{nickname}` and `{reason}` are not substituted here. Rich text is disabled.
 
-Titles are limited to 160 characters and bodies to 8000, checked independently for both languages using `string.Length`. `duration` must be finite and within `0.1..3600` seconds; it defaults to `6f`. It is validated for every display type but controls the lifetime of Hint only. Invalid display, length or duration throws `ArgumentException` synchronously. Primary `null` strings become empty strings.
+### `ShowLocalized(message, messageRu, display = Small, title = "", titleRu = null, duration = 6f)`
 
-Calls may come from worker threads: the API validates and enqueues messages under a lock, and Unity UI is created on the main thread. The transfer queue holds up to 32 messages and discards the oldest on overflow. The client dialog queue is also limited to 32. Hint timing starts when displayed. This is a client interface; servers do not create UI.
+String form with English and Russian text.
 
-## Server Alerts
+```csharp
+LegacyAlerts.ShowLocalized("Saved", "Сохранено", title: "Plugin", titleRu: "Плагин");
+```
 
-A local call does not send a network message or read Alerts.toml. Server templates, variables, the `alert` command and welcome are covered in the [server documentation](../user-docs/server_EN.md). Welcome's `updatedAt` and “Don't show again” apply to server welcome messages, not to public local API calls.
 
-[Developer documentation](README.md).
+### `Small(string message, string title = "")`
+
+Small with a six-second duration and input blocking.
+
+```csharp
+LegacyAlerts.Small("Saved", "Plugin");
+```
+
+
+### `Large(string message, string title = "")`
+
+Large with a six-second duration and input blocking.
+
+```csharp
+LegacyAlerts.Large("Operation complete", "Plugin");
+```
+
+
+### `Hint(string message, float duration = 6f)`
+
+A default-width hint without input blocking.
+
+```csharp
+LegacyAlerts.Hint("Added to queue", 3);
+```
+
+
+### `SendTo(LegacyNetworkPeer peer, LegacyAlertOptions options)`
+
+Server and Unity thread only. Sends a notification and returns enqueue success, not display acknowledgement. Obtain peers from context.UI.Clients.
+
+```csharp
+foreach (var peer in context.UI.Clients)
+    LegacyAlerts.SendTo(peer, new LegacyAlertOptions { Message="Server notice", BlockInput=false });
+```
+
+
+## Local and remote limits
+
+Static local Show/ShowLocalized/Small/Large/Hint calls may run on worker threads and enqueue notifications. The local queue holds 32 entries and drops the oldest. Context calls require the Unity thread. Remote JSON is limited to 16 KiB UTF-8 and requires a Native UI-capable client. Nonempty *Ru fields are used for Russian, otherwise the main text.
+
+---
+
+[API index](README.md)

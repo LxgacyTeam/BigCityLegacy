@@ -7,6 +7,7 @@ internal sealed class LegacyAlertCommand
     internal string Target, Message, MessageRu, Title = "Server notification", TitleRu = "Уведомление сервера";
     internal LegacyAlertDisplay Display;
     internal float Duration = 6f;
+    internal bool Markdown;
     private static System.Collections.Generic.List<string> Tokens(string text)
     {
         var result = new System.Collections.Generic.List<string>(); var token = new System.Text.StringBuilder(); bool quoted = false;
@@ -31,13 +32,14 @@ internal sealed class LegacyAlertCommand
         {
             string last = tokens[tokens.Count-1]; int equal = last.IndexOf('=');
             if (equal < 1) break; string key = last.Substring(0,equal);
-            if (!key.Equals("title",StringComparison.OrdinalIgnoreCase) && !key.Equals("titleRu",StringComparison.OrdinalIgnoreCase) && !key.Equals("messageRu",StringComparison.OrdinalIgnoreCase)) return false;
+            if (!key.Equals("title",StringComparison.OrdinalIgnoreCase) && !key.Equals("titleRu",StringComparison.OrdinalIgnoreCase) && !key.Equals("messageRu",StringComparison.OrdinalIgnoreCase) && !key.Equals("markdown",StringComparison.OrdinalIgnoreCase)) return false;
             if (options.ContainsKey(key)) return false; options.Add(key,LegacyAlertsConfig.Escapes(last.Substring(equal+1))); tokens.RemoveAt(tokens.Count-1);
         }
         string value;
         if (options.TryGetValue("title",out value)) { command.Title = value; command.TitleRu = null; }
         if (options.TryGetValue("titleRu",out value)) command.TitleRu = value;
         if (options.TryGetValue("messageRu",out value)) command.MessageRu = value;
+        if(options.TryGetValue("markdown",out value)) {if(!bool.TryParse(value,out command.Markdown))return false;}
         float seconds;
         if (tokens.Count > 3 && float.TryParse(tokens[tokens.Count-1],NumberStyles.Float,CultureInfo.InvariantCulture,out seconds))
         { command.Duration = seconds; tokens.RemoveAt(tokens.Count-1); }
@@ -46,7 +48,7 @@ internal sealed class LegacyAlertCommand
         if (display != "small" && display != "large" && display != "hint") return false;
         Enum.TryParse(display,true,out command.Display);
         tokens.RemoveAt(0); command.Message = LegacyAlertsConfig.Escapes(string.Join(" ",tokens.ToArray()));
-        try { new LegacyAlertMessage { Title=command.Title,TitleRu=command.TitleRu,Message=command.Message,MessageRu=command.MessageRu,Display=command.Display,Duration=command.Duration }.Validate(); }
+        try { new LegacyAlertMessage { Title=command.Title,TitleRu=command.TitleRu,Message=command.Message,MessageRu=command.MessageRu,Display=command.Display,Duration=command.Duration,Markdown=command.Markdown }.Validate(); }
         catch (ArgumentException) { return false; }
         if (command.Message.Length == 0) return false; result = command; return true;
     }
@@ -55,7 +57,7 @@ internal sealed class LegacyAlertCommand
         if (!LegacyAdmissionConfig.Enabled) { LegacyServerConsole.WriteAdminLine("[CLI] Server plugin policy/alerts are disabled."); return; }
         LegacyAlertCommand command;
         if (!TryParse(arguments, out command))
-        { LegacyServerConsole.WriteAdminLine("[CLI] Usage: alert <PlayerID|all> <message> <small|large|hint> [seconds] [title=\"Text\"] [titleRu=\"Текст\"] [messageRu=\"Текст\"]. Escapes: \\n, \\t."); return; }
+        { LegacyServerConsole.WriteAdminLine("[CLI] Usage: alert <PlayerID|all> <message> <small|large|hint> [seconds] [title=\"Text\"] [titleRu=\"Текст\"] [messageRu=\"Текст\"] [markdown=true]. Escapes: \\n, \\t."); return; }
         int sent = 0, skipped = 0;
         foreach (var player in LegacyServerAdminService.GetPlayers())
         {
@@ -66,7 +68,7 @@ internal sealed class LegacyAlertCommand
             try
             {
                 var alert = new LegacyAlertMessage { Title = LegacyAlertsConfig.Format(command.Title,values), TitleRu = command.TitleRu == null ? null : LegacyAlertsConfig.Format(command.TitleRu,LegacyAlertsConfig.RussianVariables(values)),
-                    Message = LegacyAlertsConfig.Format(command.Message, values), MessageRu = command.MessageRu == null ? null : LegacyAlertsConfig.Format(command.MessageRu,LegacyAlertsConfig.RussianVariables(values)), Display = command.Display, Duration = command.Duration };
+                    Message = LegacyAlertsConfig.Format(command.Message, values), MessageRu = command.MessageRu == null ? null : LegacyAlertsConfig.Format(command.MessageRu,LegacyAlertsConfig.RussianVariables(values)), Display = command.Display, Duration = command.Duration, Markdown = command.Markdown };
                 if (LegacyPluginNetwork.Send(input.netConnect.conn, alert)) sent++; else skipped++;
             }
             catch (ArgumentException ex) { LegacyServerConsole.WriteAdminLine("[CLI] Alert failed: " + ex.Message); skipped++; }

@@ -13,12 +13,14 @@ internal sealed class LegacyAlertsConfig
         internal bool Enabled = true;
         internal string Title = "Server notification", Message = "", TitleRu, MessageRu;
         internal long UpdatedAt;
+        internal bool Markdown;
+        internal string MarkdownFile, MarkdownFileRu;
         internal LegacyAlertDisplay Display = LegacyAlertDisplay.Small;
         internal float Duration = 6f;
         internal LegacyAlertMessage Render(IDictionary<string, string> variables)
         {
             var result = new LegacyAlertMessage { Title = Clip(Format(Title, variables), 160), Message = Clip(Format(Message, variables), 8000), Display = Display, Duration = Duration, TitleRu = TitleRu == null ? null : Clip(Format(TitleRu, RussianVariables(variables)), 160),
-                MessageRu = MessageRu == null ? null : Clip(Format(MessageRu, RussianVariables(variables)), 8000), UpdatedAt = UpdatedAt };
+                MessageRu = MessageRu == null ? null : Clip(Format(MessageRu, RussianVariables(variables)), 8000), UpdatedAt = UpdatedAt, Markdown = Markdown };
             result.Validate(); return result;
         }
         private static string Clip(string text, int limit) { return text.Length <= limit ? text : text.Substring(0, limit - 3) + "..."; }
@@ -38,6 +40,10 @@ internal sealed class LegacyAlertsConfig
             {"not reported", "не передана"}, {"not installed", "не установлен"}, {"installed", "установлен"},
             {"Required plugin is disabled.", "Обязательный плагин выключен."},
             {"Required plugin is missing.", "Не установлен обязательный плагин."},
+            {"Required plugin/capability is missing.", "Отсутствует обязательный плагин или его API capability."},
+            {"BCL API protocol does not match.", "Версия протокола BCL API не соответствует требованиям."},
+            {"Plugin protocol does not match.", "Сетевой протокол плагина не соответствует требованиям."},
+            {"Required plugin does not expose a client network capability.", "Обязательный плагин не предоставляет клиентскую сетевую capability."},
             {"Required plugin version does not match.", "Версия обязательного плагина не соответствует требованиям."},
             {"Installed plugin/version is prohibited.", "Установленный плагин или его версия запрещены."},
             {"Client BigCityLegacy version does not match the server policy.", "Версия BigCityLegacy не соответствует требованиям сервера."}
@@ -85,6 +91,7 @@ internal sealed class LegacyAlertsConfig
             }
             if (key == "enabled")
             { if (token != "true" && token != "false") throw new FormatException("enabled must be true/false."); template.Enabled = token == "true"; continue; }
+            if (key == "markdown") { if(token!="true"&&token!="false")throw new FormatException("markdown must be true/false.");template.Markdown=token=="true";continue; }
             if (key == "duration")
             {
                 if (!float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out template.Duration) ||
@@ -112,6 +119,8 @@ internal sealed class LegacyAlertsConfig
             }
             switch (key)
             {
+                case "markdownFile": template.MarkdownFile=value; break;
+                case "markdownFileRu": template.MarkdownFileRu=value; break;
                 case "title": template.Title = value; break;
                 case "titleRu": template.TitleRu = value; break;
                 case "messageRu": template.MessageRu = value; break;
@@ -129,6 +138,26 @@ internal sealed class LegacyAlertsConfig
         }
         return config;
     }
+    internal void LoadMarkdown(string directory)
+    {
+        foreach(var template in Templates.Values)
+        {
+            foreach(bool russian in new[] {false,true})
+            {
+                string file=russian?template.MarkdownFileRu:template.MarkdownFile;
+                if(string.IsNullOrWhiteSpace(file))continue;
+                string path=Path.IsPathRooted(file)?file:Path.Combine(directory,file);
+                if(new FileInfo(path).Length>32000)throw new FormatException("Markdown alert file exceeds 32 KiB.");
+                string text=File.ReadAllText(path,Encoding.UTF8);
+                if(text.Length>8000)throw new FormatException("Markdown alert exceeds 8000 characters.");
+                if(russian)template.MessageRu=text;else template.Message=text;
+                template.Markdown=true;template.Display=LegacyAlertDisplay.Large;
+            }
+            if(!string.IsNullOrWhiteSpace(template.MarkdownFile) && string.IsNullOrWhiteSpace(template.MarkdownFileRu))template.MessageRu=null;
+            if(string.IsNullOrWhiteSpace(template.MarkdownFile) && !string.IsNullOrWhiteSpace(template.MarkdownFileRu))template.Message=template.MessageRu;
+        }
+    }
+
     private static string Comment(string line)
     {
         char quote = '\0'; bool escape = false;
@@ -183,7 +212,7 @@ internal sealed class LegacyAlertsConfig
             builder.Append("messageRu = ").Append(Newtonsoft.Json.JsonConvert.SerializeObject(value.MessageRu)).Append('\n');
             builder.Append("display = \"").Append(value.Display.ToString().ToLowerInvariant()).Append("\"\n");
             builder.Append("duration = ").Append(value.Duration.ToString(CultureInfo.InvariantCulture)).Append('\n');
-            if (pair.Key == "welcome") builder.Append("updatedAt = 0\n");
+            if (pair.Key == "welcome") builder.Append("updatedAt = 0\n# Optional Markdown files, relative to Alerts.toml.\nmarkdownFile = ''\nmarkdownFileRu = ''\n");
         }
         return builder.ToString();
     }

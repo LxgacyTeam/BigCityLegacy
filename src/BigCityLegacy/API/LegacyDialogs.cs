@@ -7,6 +7,7 @@ namespace BigCityLegacy.Api
     public enum LegacyDialogButtonType { Normal, Green, Danger }
     public sealed class LegacyDialogOptions
     {
+        public bool BlockInput = true;
         public string Title = "", Message = "", NoBtnText, YesBtnText;
         public string TitleRu, MessageRu, NoBtnTextRu, YesBtnTextRu;
         public LegacyDialogButtonType NoBtnType = LegacyDialogButtonType.Normal, YesBtnType = LegacyDialogButtonType.Normal;
@@ -26,6 +27,8 @@ namespace BigCityLegacy.Api
             internal LegacyDialogOptions Options;
             internal readonly TaskCompletionSource<bool> Completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
+        public static Task<bool> ShowAsync(LegacyNetworkPeer peer,LegacyDialogOptions options,float timeoutSeconds=120)
+        { return LegacyNativeUINetwork.Dialog(LegacyPluginApiHost.InternalContext,peer,options,timeoutSeconds); }
         public static Task<bool> ShowAsync(LegacyDialogOptions options)
         {
             if (options == null) throw new ArgumentNullException(nameof(options));

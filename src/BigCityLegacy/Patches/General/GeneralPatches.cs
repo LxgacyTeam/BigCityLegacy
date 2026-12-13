@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
@@ -247,8 +247,6 @@ internal static class GeneralPatches
         if (SettingsValues.User.TargetFPS.targetFps == -1 && !NetManagerTools.isCommandLineArgBatchmode())
         {
             // The stock FPS_ignore_limit components force 120 FPS in some menus.
-            // Off must remain uncapped there too; VSync would otherwise impose another cap.
-            QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
         }
         RefreshTargetFpsLabel();

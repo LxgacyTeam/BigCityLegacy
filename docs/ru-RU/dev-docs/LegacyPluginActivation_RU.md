@@ -1,86 +1,83 @@
-# API активации плагинов
+[Русский](../../ru-RU/dev-docs/LegacyPluginActivation_RU.md) | [English](../../en-US/dev-docs/LegacyPluginActivation_EN.md) | [中文](../../zh-CN/dev-docs/LegacyPluginActivation_ZH.md)
 
-## Контракт и явная поддержка
+# Plugin Activation API
 
-Поддержка определяется на основном классе плагина одновременно атрибутом `[LegacyPluginActivation]` и интерфейсом `ILegacyPluginActivation`. Обязательны `bool IsEnabled { get; }`, `void Enable()` и `void Disable()`. Атрибут не наследуется. `[LegacyPluginActivation(false)]`, отсутствие атрибута или интерфейса означают отсутствие поддержки: BCL не читает состояние и не вызывает методы.
+Activation API позволяет менеджеру и серверной политике запросить включение/отключение функциональности загруженного плагина. Пространство имён: BigCityLegacy.Api.
 
-`RequiresRestart` по умолчанию равен `true`. `Enable` и `Disable` сохраняют нужную настройку средствами самого плагина. При перезапуске плагин самостоятельно читает её и выполняет инициализацию. `IsEnabled` сообщает фактическое состояние текущего процесса, а не сохранённое пожелание для следующего запуска. Плагин должен оставаться загруженным в Chainloader и при выключенной функции, иначе BCL не сможет её включить.
+## Объявление поддержки
 
-Для настоящего переключения без перезапуска укажите `RequiresRestart = false`: методы должны сразу применить состояние, а `IsEnabled` — сразу его отразить. Методы и getter вызываются в главном потоке Unity. Реализации должны быть повторяемыми и завершать работу до возврата; BCL не ожидает внутренних фоновых операций плагина. Не запускайте перезагрузку из `Enable`/`Disable`: BCL применяет всю группу изменений и организует один перезапуск.
-
-## Пример с сохранением настройки
-
+Основной класс должен непосредственно объявить LegacyPluginActivationAttribute и реализовать ILegacyPluginActivation. Отсутствие любого из них или Supported=false означает отсутствие поддержки. RequiresRestart по умолчанию true.
 ```csharp
-using BepInEx;
-using BepInEx.Configuration;
-using BigCityLegacy.Api;
-
-[BepInPlugin("com.example.map", "Example Map", "1.0.0")]
-[BepInDependency("com.bigcitylegacy.baseplugin", "1.4.2")]
-[LegacyPluginActivation(RequiresRestart = true)]
-public sealed class ExampleMapPlugin : BaseUnityPlugin, ILegacyPluginActivation
+[LegacyPluginActivation(RequiresRestart = false)]
+public sealed class Plugin : BaseUnityPlugin, ILegacyPluginActivation
 {
-    private ConfigEntry<bool> enabledSetting;
-    private bool activeAtStartup;
-    public bool IsEnabled => activeAtStartup;
-
-    private void Awake()
-    {
+    private BepInEx.Configuration.ConfigEntry<bool> enabledSetting;
+    private bool active;
+    public bool IsEnabled => active;
+    private void Awake() {
         enabledSetting = Config.Bind("General", "Enabled", true);
-        activeAtStartup = enabledSetting.Value;
-        if (activeAtStartup)
-        {
-            // Initialize the plugin's own map/resources here.
-        }
+        if (enabledSetting.Value) Enable();
     }
-
-    public void Enable() { enabledSetting.Value = true; }
-    public void Disable() { enabledSetting.Value = false; }
+    public void Enable() { enabledSetting.Value = true; active = true; }
+    public void Disable() { enabledSetting.Value = false; active = false; }
 }
 ```
+Дополните пример инициализацией и остановкой своей функциональности. Методы и getter вызываются синхронно в Unity-потоке. Не отключайте/уничтожайте сам Unity-компонент, если хотите сохранить возможность включения и UI настроек.
 
-Пример показывает контракт, а не реализацию конкретной карты. Тело инициализации и место хранения настройки выбирает автор плагина. При `RequiresRestart = true` значение `activeAtStartup` остаётся прежним до нового запуска.
 
-## Чтение и изменение состояния
+## ILegacyPluginActivation
 
-`LegacyPlugins.GetStatus(string pluginGuid)` вызывается в главном потоке Unity. Возвращаемый `LegacyPluginStatus` содержит `Guid`, `Name`, `Version`, `Installed`, `SupportsActivation`, `IsEnabled`, `RequiresRestart`. Сначала проверяйте `Installed` и `SupportsActivation`; значение `IsEnabled` достоверно только для поддерживающего API плагина. GUID сравнивается без учёта регистра.
+| Member | Контракт |
+|---|---|
+| IsEnabled | Фактическое состояние текущего процесса. |
+| Enable() | Сохраняет желаемое true; при RequiresRestart=false также включает функциональность до возврата. |
+| Disable() | Сохраняет желаемое false; при RequiresRestart=false также выключает функциональность до возврата. |
+При RequiresRestart=true IsEnabled остаётся фактическим состоянием до перезапуска, а Enable/Disable только сохраняют желаемое. Не перезапускайте игру из этих методов: пакет изменений применяет BCL.
 
-`Task<bool> LegacyPlugins.SetEnabledAsync(string pluginGuid, bool enabled, bool confirm = true)` показывает подтверждение, вызывает нужный метод в главном потоке и при необходимости перезапускает игру через `LegacyGame`. `false` означает отказ пользователя; `true` — завершённое переключение без перезапуска либо принятую попытку перезапуска. Отсутствующий/неподдерживаемый плагин, изменение версии во время подтверждения и ошибки методов завершают Task исключением. Для hot-плагина дополнительно проверяется новое фактическое состояние.
+
+### `LegacyPlugins.GetStatus(string pluginGuid)`
+
+Возвращает LegacyPluginStatus. GUID сравнивается без регистра; пустой GUID запрещён. Сначала проверяйте Installed и SupportsActivation, затем IsEnabled.
 
 ```csharp
-LegacyPluginStatus status = LegacyPlugins.GetStatus("com.example.map");
-if (status.Installed && status.SupportsActivation && !status.IsEnabled)
-{
-    bool applied = await LegacyPlugins.SetEnabledAsync(status.Guid, true);
-}
+var status = LegacyPlugins.GetStatus("com.example.sample");
+if (status.Installed && status.SupportsActivation) Logger.LogInfo(status.IsEnabled);
 ```
 
-Не блокируйте главный поток через `.Result` или `.Wait()`; используйте `await`. После `await` из фонового потока не обращайтесь к Unity-объектам без перехода в главный поток. Произвольные изменения, уже выполненные телами методов до исключения, автоматически не откатываются.
 
-## Проверка сервером
+## LegacyPluginStatus
 
-Клиент сообщает поддержку API, фактический статус и необходимость перезапуска вместе со списком плагинов. Настройка `controlByStatus` в `PluginsPolicy.json` разрешает учитывать статус для конкретного правила. Без неё сохраняется проверка установки. Если API не поддерживается или статус не передан старым клиентом, также используется обычная проверка установки.
+| Members | Значение |
+|---|---|
+| Guid, Name, Version | Метаданные плагина. |
+| Installed, SupportsActivation | Установлен и явно поддерживает контракт. |
+| IsEnabled, RequiresRestart | Текущее состояние и необходимость перезапуска. |
 
-В hardlist совместимый установленный, но выключенный плагин вызывает предложение включить его. В blacklist включённый совместимый плагин вызывает предложение выключить, а выключенный допускается. Ограничения версии сохраняются. Отсутствующий плагин и неподходящая версия требуют обычного исправления установки.
 
+### `LegacyPlugins.SetEnabledAsync(string pluginGuid, bool enabled, bool confirm = true)`
+
+Возвращает Task<bool>. Спрашивает подтверждение, вызывает метод в Unity-потоке и при необходимости перезапускает игру. false — отказ пользователя; true — выполненное изменение/принятая попытка перезапуска. Отсутствие поддержки, смена плагина или ошибка метода завершают Task ошибкой.
+
+```csharp
+bool applied = await LegacyPlugins.SetEnabledAsync("com.example.sample", false);
+```
+
+
+## Серверная политика
+
+Флаги активации передаются только для плагинов, поддерживающих этот контракт. В смешанном списке установленный плагин без Activation API считается активным. Перед переключением плагина проверяйте `SupportsActivation`.
+
+controlByStatus в hardlist/blacklist включает проверку фактической активации поддерживаемых плагинов. Без него применяется проверка установки. Hardlist предлагает включить отключённый плагин, blacklist — отключить активный. Версионные ограничения продолжают действовать. Feature level и приоритет политики описаны в Plugin API.
 ```json
 {
   "version": 1,
-  "hardlist": [
-    { "guid": "com.example.map", "minVersion": "1.0.0", "controlByStatus": true }
-  ],
-  "blacklist": [
-    { "guid": "com.example.othermap", "controlByStatus": true }
-  ]
+  "hardlist": [{ "guid": "com.example.sample", "controlByStatus": true }]
 }
 ```
+Изменения требуют согласия клиента; после применения нужно подключиться заново. Если часть причин отказа не устраняется переключением, частичного предложения нет. BCL нельзя управлять через controlByStatus.
 
-Сервер завершает попытку подключения до спавна и отправляет ограниченный запрос на изменение. Клиент показывает адрес сервера, названия/GUID плагинов и предупреждение о перезапуске. Только после согласия вызываются локальные методы. Отказ оставляет настройки прежними. После применения нужно подключиться повторно; автоматического реконнекта нет. Подтверждение доставки пакета не означает согласия пользователя.
-
-Все несовместимости должны устраняться переключением статуса; при смешанной ошибке (например, одна карта выключена, другой плагин отсутствует) выводится обычное сообщение без частичного применения. Один запрос содержит до 32 плагинов. Попытка подключения к другому серверу делает старый неподтверждённый запрос недействительным. Сам BCL нельзя управлять через `controlByStatus`; один GUID нельзя одновременно включать в hardlist и blacklist с этой настройкой.
-
-Отчёт является данными клиента и не доказывает отсутствие модификаций. Базовый формат списка остаётся совместимым с прежними серверами, версия online protocol остаётся 94.
+[Plugin API](PluginAPI_RU.md)
 
 ---
 
-[Документация разработчика](README.md).
+[API index](README.md)

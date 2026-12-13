@@ -1,68 +1,202 @@
-[RU](../../ru-RU/dev-docs/PluginManager_RU.md) | [EN](../../en-US/dev-docs/PluginManager_EN.md) | [中文](../../zh-CN/dev-docs/PluginManager_ZH.md)
+[Русский](../../ru-RU/dev-docs/PluginManager_RU.md) | [English](../../en-US/dev-docs/PluginManager_EN.md) | [中文](../../zh-CN/dev-docs/PluginManager_ZH.md)
 
-# 插件管理器与 Markdown API
+# 仓库清单与 Markdown API
 
-可从主菜单或玩家设置打开插件管理器，位置由管理器设置决定。主菜单按钮位于地图和设置之间；玩家设置按钮位于“关于 BigCityLegacy”左侧。左上角为仓库、已安装和更新三个选项卡；右侧为侧栏开关、刷新、设置及队列。选中插件或有下载进度时才可打开侧栏。设置在独立窗口显示；设置或对话框打开时，主窗口不可交互并呈半透明。关闭后仅恢复打开前处于激活状态的 `MenuEsc/Root` 面板。
+本页定义包发布元数据和管理器公开类型，插件 UI 注册请参阅 Native UI API。 [Native UI](NativeUI_ZH.md).
 
-队列按更新、安装、删除及禁用/启用分类。添加任务时显示不影响操作的 hint 通知。“从队列移除”也会取消正在下载的任务，保留其他任务。仓库列表使用勾选图标标记已安装插件，使用更新图标标记可更新插件。支持激活 API 的插件另有“强制禁用”按钮，将文件移到 `BepInEx/disabled`。
+## 仓库布局
 
-安装、更新、删除和物理启停操作在一次重启后集中应用。必须安装 `BepInEx/patchers/BigCityLegacy.PluginManager.Preloader.dll`；构建 BCL 时会在 `bin/<Configuration>/patchers` 中生成该文件。子项目源码位于 `src/PluginManager.Preloader` 和 `src/PluginManager.Shared`。
+```text
+plugins/Example/manager/manifest.json
+plugins/Example/manager/readme-ru.md
+plugins/Example/manager/readme-en.md
+plugins/Example/manager/preview.png
+vehicles/ExampleCar/manager/manifest.json
+pluginsdb.json
+```
+源码与存档可位于其它位置。相对 URL 基于仓库根目录，绝对 HTTP(S) URL 可指向其它主机。
 
-`preview.png` 推荐尺寸为 **1600 × 640（5:2）**。图片占满滚动区域宽度，高度上限为 260 虚拟像素。按完整宽度缩放后超过高度上限的图片从上下居中裁剪，保持比例。
 
-仓库根目录的 `pluginsdb.json`（version=1）包含 name、guid、author、version、platforms、manifest。完整清单位于 `plugins/<名称>/manager/manifest.json`，GUID 和版本必须匹配压缩包中的 BepInPlugin。相对链接以仓库根目录为基准，HTTP(S) 绝对链接不限域名。平台可以是 universal 或 win/linux/macos。github 中必须提供各平台链接，codeberg 链接可空；根据全局来源选择，不自动回退 GitHub。size 单位为字节，0 表示未知；updatedAt 为秒级 Unix 时间戳。
-
-设置保存在 PlayerPrefs。默认在本次会话首次打开管理器时加载数据库，也可选择启动时加载；启用更新通知会触发启动检查。可手动强制刷新；离线使用对应仓库根地址的缓存。支持自定义 GitHub/Codeberg 地址，Debug 构建支持本地目录。
-
-仅安装 ZIP 中 BepInEx 与 BigCityLegacy 下的文件。禁止路径穿越、符号链接、重复路径及覆盖其他插件文件；保留未归属该包的已有配置。DLL 旁保存 manifest、文件清单和可用预览图。preloader 校验哈希、备份并在失败时回滚。队列和错误保存在 BigCityLegacy/plugin-manager。
-
-显式支持激活 API 的插件通过 API 管理，需要重启的变化加入队列。强制禁用则移动文件。没有管理清单时仅管理可确认归属的 DLL，不删除相邻依赖；共用 DLL 的多个插件需手动管理。BCL 自身受到保护。
-
-使用 LegacyPluginMenus.Register 注册菜单和设置绘制回调，保留注册对象并在销毁时 Dispose。回调在主线程执行，上下文提供 GUID 和 Rect，插件自行保存设置。插件详情中的设置按钮可打开内嵌设置。`openMenu` 注册仍供其他界面使用，管理器不显示单独的插件菜单选项卡。
-
-LegacyMarkdown 基于 Markdig 0.31.0，提供 RichText 和安全 HTTP(S) 链接列表。支持标题、强调、列表、分隔线；链接以正文后的按钮显示。Draw 支持 ScrollView 自动高度。不会执行 HTML，图片和表格不在最小格式内。
+## manifest.json
 
 ```json
 {
-  "name": "AdvancedHUD",
-  "guid": "com.mods.advancedhud",
-  "version": "1.4.0",
-  "author": "Mr_Dodep",
-  "size": 13650,
-  "updatedAt": 1796026112,
-  "website": "https://github.com/LxgacyTeam/community-plugins/tree/main/plugins/AdvancedHUD",
-  "readmeRu": "plugins/AdvancedHUD/manager/readme-ru.md",
-  "readmeEn": "plugins/AdvancedHUD/manager/readme-en.md",
-  "preview": "",
+  "manifestVersion": 1,
+  "type": "plugin",
+  "name": "Example",
+  "guid": "com.example.sample",
+  "version": "1.0.0",
+  "author": "Author",
+  "minimumBclVersion": "1.5.0",
+  "featureLevel": "ClientOptional",
+  "apiProtocolVersion": 1,
+  "pluginProtocolVersion": 7,
+  "website": "https://example.com",
+  "readmeRu": "plugins/Example/manager/readme-ru.md",
+  "readmeEn": "plugins/Example/manager/readme-en.md",
+  "preview": "plugins/Example/manager/preview.png",
   "platforms": [
     "universal"
   ],
   "github": {
-    "universal": "https://raw.githubusercontent.com/LxgacyTeam/community-plugins/refs/heads/main/plugins/AdvancedHUD/releases/AdvancedHUD-1.4.0.zip"
+    "universal": "https://example.com/Example.zip"
   },
-  "codeberg": {
-    "universal": "https://codeberg.org/LxgacyTeam/community-plugins/raw/branch/main/plugins/AdvancedHUD/releases/AdvancedHUD-1.4.0.zip"
-  }
+  "codeberg": {}
 }
 ```
+
+| Field | 契约 |
+|---|---|
+| manifestVersion | 1 |
+| type | plugin (default) / vehicle |
+| name / guid / version / author | 名称、BepInPlugin GUID、版本、作者；车辆作者可选。 |
+| website | 项目网站。 |
+| readmeRu / readmeEn / preview | 说明/预览图 URL。 |
+| platforms | 插件可使用 ["universal"]，或 win/linux/macos 非空且不重复子集；车辆需显式平台。 |
+| github / codeberg | 含 universal/win/linux/macos 的下载对象，支持平台必须有主链接，备用可选。 |
+| minimumBclVersion | 可选的最低 BCL 产品版本。 |
+| featureLevel / apiProtocolVersion / pluginProtocolVersion | 管理器 API 元数据，须与索引一致，不替代代码属性。 |
+| size / updatedAt | 字节大小，0 表示未知；秒级 Unix 时间戳。 |
+
+
+## pluginsdb.json
+
+根索引 LegacyPluginCatalog，Version=1，plugins 数组包含 LegacyPluginCatalogEntry，车辆也在此字段。
+```json
+{
+  "version": 1,
+  "plugins": [
+    {
+      "name": "Example",
+      "guid": "com.example.sample",
+      "author": "Author",
+      "version": "1.0.0",
+      "type": "plugin",
+      "platforms": [
+        "universal"
+      ],
+      "minimumBclVersion": "1.5.0",
+      "featureLevel": "ClientOptional",
+      "apiProtocolVersion": 1,
+      "pluginProtocolVersion": 7,
+      "manifest": "plugins/Example/manager/manifest.json"
+    }
+  ]
+}
+```
+
+
+## 平台与来源选择
+
+按平台、minimumBclVersion 和 API 协议过滤。可选择查看不兼容包但不可安装。GitHub/Codeberg 为全局选择，不自动切换主来源。通用插件使用 universal，平台包使用对应链接。
+
+
+## 存档与车辆
+
+插件 ZIP 安装路径须位于 BepInEx 或 BigCityLegacy 下，GUID/版本须与 BepInPlugin 一致，不包含任意根路径或启动脚本。安装元数据记录文件归属供更新/卸载。
+```text
+ExampleCar-win.zip/
+  win/ExampleCar.carbundle
+  manifest.json
+  preview.png
+  readme-ru.md
+  readme-en.md
+```
+车辆需指定区分大小写的 prefab、guid="vehicle.<Prefab>" 和 fallback。分别导出平台 ZIP，内部清单含单个平台，仓库含各平台链接。旧包可保留 universal 共用链接，但 platforms 需显式列出。已安装说明/预览来自 ZIP，缺图时回退 carbundle 内置预览。内部清单可省略下载 URL，安装目录为 BigCityLegacy/vehicles。
+
+
+## 公开元数据类型
+
+类型位于 BigCityLegacy.Api。LegacyPluginManifestInfo 含 PascalCase 清单字段和 IsVehicle，LegacyPluginDownloads 含 Universal/Win/Linux/Macos，Catalog 含 Version/Plugins，CatalogEntry 表示索引记录。
+
+
+### `LegacyPluginManifestInfo.Validate()`
+
+验证仓库元数据和主链接，失败抛出 FormatException。精简内部车辆清单需补齐 URL 后才能调用。
 
 ```csharp
-// Keep the registration for the lifetime of the plugin; Dispose it on teardown.
-private LegacyPluginMenuRegistration managerUi;
-void RegisterManagerUI()
-{
-    managerUi = LegacyPluginMenus.Register(PluginGuid, "My plugin",
-        openMenu: () => ToggleMyWindow(),
-        drawSettings: context =>
-        {
-            bool next = LegacyUI.Toggle(context.Area, mySetting, "My setting");
-            if (next != mySetting) mySetting = next;
-        });
-}
-void OnDestroy() => managerUi?.Dispose();
-
-// Conversion is usable outside the manager; Draw includes clickable HTTP(S) links.
-var document = LegacyMarkdown.Parse("# Title\n\n**Bold** and *italic*\n\n[Site](https://example.com)");
-string richText = document.RichText;
-float height = document.Draw(area);
+manifest.Validate();
 ```
+
+
+### `LegacyPluginManifestInfo.Download(string platform, bool alternate)`
+
+返回平台/来源 URL，不支持的平台为 null，alternate=true 选择 Codeberg。
+
+```csharp
+string url = manifest.Download("win", alternate: false);
+```
+
+
+### `LegacyPluginDownloads.For(string platform)`
+
+选择链接字段，仅传 universal/win/linux/macos，验证由清单负责。
+
+```csharp
+string url = manifest.Github.For("linux");
+```
+
+
+## 说明与预览
+
+预览建议 1600×640（5:2），提供两种语言 readme。支持标题、斜体、粗体、列表、分隔线和 HTTP(S) 链接。支持管道表格；HTML 不执行，不加载图像。
+
+
+### `LegacyMarkdown.Parse(string markdown)`
+
+返回含 RichText 与 Links 的 LegacyMarkdownDocument，null 视为空，最多 1048576 字符，链接仅绝对 HTTP(S)。
+
+```csharp
+var document = LegacyMarkdown.Parse("# Sample\n\n**Bold** [Site](https://example.com)");
+string richText = document.RichText;
+foreach (var link in document.Links) Logger.LogInfo(link.Text + " " + link.Url);
+```
+
+
+### `LegacyMarkdown.ToRichText(string markdown)`
+
+仅返回富文本，不含可点击链接按钮。
+
+```csharp
+string text = LegacyMarkdown.ToRichText("**Bold**");
+```
+
+
+### `LegacyMarkdownDocument.Draw(Rect area)`
+
+在 OnGUI 绘制布局并返回实际高度；链接为文字流中的图标按钮，表格单元格自动换行。用返回高度定位下一项目。
+
+```csharp
+float usedHeight = document.Draw(area);
+```
+
+### `LegacyMarkdown.CreateLayout(string markdown)`
+
+返回可在 LegacyUIFramework 窗口使用的布局。仅解析一次，应跨帧保存布局。
+
+```csharp
+var layout = LegacyMarkdown.CreateLayout("[Site](https://example.com)\n\n| Name | Value |\n|---|---|\n| One | Two |");
+```
+
+### `LegacyMarkdownDocument.CreateLayout()`
+
+从已解析文档创建独立布局。RichText 是另一个输出形式：链接标签带颜色，表格以文字行表示。
+
+```csharp
+var document = LegacyMarkdown.Parse(source);
+string richText = document.RichText;
+var layout = document.CreateLayout();
+```
+
+### `LegacyMarkdownLayout.Measure(float width)` / `Draw(Rect area)`
+
+Measure 返回换行及表格后的高度。Draw 在指定区域绘制并返回实际高度。需在 Unity 主线程、相同 GUI 作用域和宽度下调用；布局不会自行创建窗口或 ScrollView。
+
+```csharp
+float height = layout.Measure(area.width);
+layout.Draw(new Rect(area.x, area.y, area.width, height));
+```
+
+---
+
+[API index](README.md)

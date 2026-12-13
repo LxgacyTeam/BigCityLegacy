@@ -17,11 +17,32 @@ public static class PluginManagerPatcher
     {
     }
 
+    private static void RetireStandaloneVehicleLoader()
+    {
+        string bcl=System.IO.Path.Combine(Paths.PluginPath,"BigCityLegacy/BigCityLegacy.dll");
+        if(!System.IO.File.Exists(bcl))return;
+        using(var current=AssemblyDefinition.ReadAssembly(bcl))if(current.MainModule.GetType("LegacyCarBundles.Plugin")==null)return;
+        foreach(var file in System.IO.Directory.GetFiles(Paths.PluginPath,"LegacyCarBundles.dll",System.IO.SearchOption.AllDirectories))
+        {
+            bool legacy=false;
+            using(var assembly=AssemblyDefinition.ReadAssembly(file))
+                foreach(var type in assembly.MainModule.Types)
+                    foreach(var attribute in type.CustomAttributes)
+                        if(attribute.AttributeType.FullName=="BepInEx.BepInPlugin" && attribute.ConstructorArguments.Count==3 && (string)attribute.ConstructorArguments[0].Value=="com.bigcitylegacy.carbundles")legacy=true;
+            if(!legacy)continue;
+            string backup=file+".standalone-disabled";
+            if(System.IO.File.Exists(backup))backup+="."+DateTime.UtcNow.Ticks;
+            System.IO.File.Move(file,backup);
+            BepInEx.Logging.Logger.CreateLogSource("BCL Vehicles").LogInfo("Vehicle loading is integrated in BCL; preserved standalone loader at "+backup);
+        }
+    }
+
     public static void Initialize()
     {
         try
         {
             PluginFileTransaction.Apply(Paths.GameRootPath);
+            RetireStandaloneVehicleLoader();
         }
         catch (Exception e)
         {

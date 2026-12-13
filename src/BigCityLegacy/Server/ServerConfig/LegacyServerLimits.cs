@@ -9,6 +9,9 @@ internal static class LegacyServerLimits
     internal const int DefaultMaxCarsByPlayer = 15;
     // 0 means unlimited
 
+    internal static int MaxBombs { get; private set; } = 1000;
+    internal static int MaxBombsByPlayer { get; private set; } = 100;
+
     internal static int MaxCars { get; private set; } = DefaultMaxCars;
 
     internal static int MaxCarsByPlayer { get; private set; } = DefaultMaxCarsByPlayer;
@@ -19,21 +22,24 @@ internal static class LegacyServerLimits
 
     internal static void UpdateFromArgs(string[] args)
     {
+        int previousMaxBombs=MaxBombs, previousMaxBombsByPlayer=MaxBombsByPlayer;
         int previousMaxCars = MaxCars;
         int previousMaxCarsByPlayer = MaxCarsByPlayer;
         int previousMaxNikLength = MaxNikLength;
 
+        MaxBombs = ReadLimit(args, "-maxBombs", 1000);
+        MaxBombsByPlayer = ReadLimit(args, "-maxBombsByPlayer", 100);
         MaxCars = ReadLimit(args, "-maxCars", DefaultMaxCars);
         MaxCarsByPlayer = ReadLimit(args, "-maxCarsByPlayer", DefaultMaxCarsByPlayer);
         MaxNikLength = ReadLimit(args, "-maxNikLength", DefaultMaxNikLength);
 
-        if (!initialized || previousMaxCars != MaxCars || previousMaxCarsByPlayer != MaxCarsByPlayer || previousMaxNikLength != MaxNikLength)
+        if (!initialized || previousMaxBombs!=MaxBombs || previousMaxBombsByPlayer!=MaxBombsByPlayer || previousMaxCars != MaxCars || previousMaxCarsByPlayer != MaxCarsByPlayer || previousMaxNikLength != MaxNikLength)
         {
             initialized = true;
             LegacyServerConsole.LogAfterConsoleInit(
                 "Server limits: maxCars=" + FormatLimit(MaxCars) +
                 ", maxCarsByPlayer=" + FormatLimit(MaxCarsByPlayer) +
-                ", maxNikLength=" + FormatLimit(MaxNikLength),
+                ", maxNikLength=" + FormatLimit(MaxNikLength) + ", maxBombs=" + FormatLimit(MaxBombs) + ", maxBombsByPlayer=" + FormatLimit(MaxBombsByPlayer),
                 LogType.Log
             );
         }

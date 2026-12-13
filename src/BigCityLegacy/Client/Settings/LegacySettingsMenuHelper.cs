@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
@@ -16,6 +16,107 @@ public static class LegacySettingsMenuHelper
     private static readonly List<LegacySettingsHiddenStockItem> HiddenStockItems = new List<LegacySettingsHiddenStockItem>();
     private static readonly Dictionary<int, HashSet<string>> CreatedByGroup = new Dictionary<int, HashSet<string>>();
     private static readonly HashSet<string> MissingTemplateWarnings = new HashSet<string>();
+    internal static bool RegisteringInternal;
+    private sealed class StockOverride
+    {
+        internal string Group, Name, Width, Sort;
+        internal bool InternalRegistration;
+        internal long RegistrationOrder;
+        internal float? ForceWidth;
+        internal Vector2? ForcePosition;
+        internal LegacySettingsGroupMatchMode Match;
+        internal LegacySettingsStockItemNameMatchMode NameMatch;
+    }
+    private static readonly List<StockOverride> StockOverrides = new List<StockOverride>();
+    private static long nextRegistrationOrder;
+
+    /// <summary>Overrides native layout. Null values leave that property unchanged; later specified values win.</summary>
+    public static IDisposable OverrideStockItem(string group, string objectName, string width = null, float? forceWidth = null,
+        string sort = null, Vector2? forcePosition = null,
+        LegacySettingsGroupMatchMode groupMatchMode = LegacySettingsGroupMatchMode.NameContains,
+        LegacySettingsStockItemNameMatchMode nameMatchMode = LegacySettingsStockItemNameMatchMode.NameContains)
+    {
+        if (string.IsNullOrEmpty(objectName) || width != null && width != "full" && width != "half" ||
+            sort != null && sort != "top" && sort != "middle" && sort != "bottom" ||
+            forceWidth.HasValue && (!Finite(forceWidth.Value) || forceWidth.Value <= 0) ||
+            forcePosition.HasValue && (!Finite(forcePosition.Value.x) || !Finite(forcePosition.Value.y)))
+            throw new ArgumentException("Invalid stock layout override.");
+        var rule = new StockOverride { Group = group, Name = objectName, Width = width, ForceWidth = forceWidth,
+            Sort = sort, ForcePosition = forcePosition, Match = groupMatchMode, NameMatch = nameMatchMode,
+            InternalRegistration = RegisteringInternal, RegistrationOrder = ++nextRegistrationOrder };
+        StockOverrides.Add(rule);
+        return new NativeUIRegistration(() => StockOverrides.Remove(rule));
+    }
+    private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+    // Keep the original signatures for already compiled plugins.
+    public static IDisposable OverrideStockItemWidth(string group, string objectName, string width = null, float? forceWidth = null,
+        LegacySettingsGroupMatchMode groupMatchMode = LegacySettingsGroupMatchMode.NameContains,
+        LegacySettingsStockItemNameMatchMode nameMatchMode = LegacySettingsStockItemNameMatchMode.NameContains)
+        => OverrideStockItem(group, objectName, width, forceWidth, groupMatchMode: groupMatchMode, nameMatchMode: nameMatchMode);
+    public static IDisposable OverrideStockItemWidthAnyGroup(string objectName, string width = null, float? forceWidth = null)
+        => OverrideStockItemWidth(null, objectName, width, forceWidth);
+    public static IDisposable OverrideStockItemAnyGroup(string objectName, string width = null, float? forceWidth = null,
+        string sort = null, Vector2? forcePosition = null)
+        => OverrideStockItem(null, objectName, width, forceWidth, sort, forcePosition);
+    internal static void StockLayout(MenuGroup group, string name, ref string width, ref float? forceWidth,
+        ref string sort, ref Vector2? forcePosition)
+    {
+        foreach (var rule in StockOverrides)
+        {
+            if (!StockMatches(rule, group, name)) continue;
+            if (rule.Width != null) width = rule.Width;
+            if (rule.ForceWidth.HasValue) forceWidth = rule.ForceWidth;
+            if (rule.Sort != null) sort = rule.Sort;
+            if (rule.ForcePosition.HasValue) forcePosition = rule.ForcePosition;
+        }
+    }
+    private static bool StockMatches(StockOverride rule, MenuGroup group, string name)
+        => GroupMatches(group, rule.Group, rule.Match) &&
+            (rule.NameMatch == LegacySettingsStockItemNameMatchMode.NameEquals
+                ? string.Equals(name, rule.Name, StringComparison.OrdinalIgnoreCase)
+                : name.IndexOf(rule.Name, StringComparison.OrdinalIgnoreCase) >= 0);
+
+    internal static bool TryGetStockSorting(MenuGroup group, string name, out string sort,
+        out bool internalRegistration, out long registrationOrder)
+    {
+        sort = null;
+        internalRegistration = false;
+        registrationOrder = 0;
+        bool found = false;
+        foreach (var rule in StockOverrides)
+        {
+            if (!StockMatches(rule, group, name)) continue;
+            // Treat the first active override as this native row's registration.
+            // Subsequent rules update its properties without changing declaration order.
+            if (!found)
+            {
+                internalRegistration = rule.InternalRegistration;
+                registrationOrder = rule.RegistrationOrder;
+                found = true;
+            }
+            if (rule.Sort != null) sort = rule.Sort;
+        }
+        return found;
+    }
+
+    internal static void StockWidth(MenuGroup group, string name, ref string width, ref float? force)
+    {
+        string sort = null; Vector2? position = null;
+        StockLayout(group, name, ref width, ref force, ref sort, ref position);
+    }
+
+    internal static bool IsStockFooter(MenuButton button)
+    {
+        if (!button || button.GetComponent<LegacySettingsMenuRuntimeItem>() ||
+            IndexOf(button.name, "BigCityLegacySetting_") >= 0) return false;
+        for (var parent = button.transform.parent; parent; parent = parent.parent)
+        {
+            if (parent.name == "Keyboard" && button.name == "ToDef") return true;
+            if ((parent.name == "JoyGroup" || parent.name == "JoyStick") &&
+                (button.name == "JoyToDef" || button.name == "Setup")) return true;
+        }
+        return false;
+    }
     private static bool debugLogging;
 
     public static bool DebugLogging
@@ -31,6 +132,7 @@ public static class LegacySettingsMenuHelper
             throw new ArgumentNullException("item");
         }
         item.Validate();
+        item.InternalRegistration = RegisteringInternal;
 
         for (int i = Items.Count - 1; i >= 0; i--)
         {
@@ -40,99 +142,118 @@ public static class LegacySettingsMenuHelper
             }
         }
 
+        item.RegistrationOrder = ++nextRegistrationOrder;
         Items.Add(item);
         CreatedByGroup.Clear();
     }
 
     public static LegacySettingsMenuItem RegisterButton(string id, string group, Vector2 position, string label, Action action)
-    {
-        LegacySettingsMenuItem item = new LegacySettingsMenuItem
-        {
-            Id = id,
-            Group = group,
-            Type = LegacySettingsMenuItemType.Button,
-            Label = label,
-            UseAnchoredPosition = true,
-            AnchoredPosition = position,
-            ButtonAction = action
-        };
-        Register(item);
-        return item;
-    }
+        => RegisterButton(id, group, position, label, action, "middle", null, null, null);
+
+    public static LegacySettingsMenuItem RegisterButton(string id, string group, Vector2 position, string label, Action action,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => AddSetting(new LegacySettingsMenuItem { Id = id, Group = group, Type = LegacySettingsMenuItemType.Button,
+            Label = label, ButtonAction = action,
+            Sort = sort, Width = width, ForcePosition = forcePosition, ForceWidth = forceWidth });
+
+    public static LegacySettingsMenuItem RegisterButton(string id, string group, string label, Action action,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => RegisterButton(id, group, Vector2.zero, label, action, sort, width, forcePosition, forceWidth);
 
     public static LegacySettingsMenuItem RegisterButton(string id, string group, Vector2 position, LegacyLocalizedText label, Action action)
-    {
-        LegacySettingsMenuItem item = RegisterButton(id, group, position, label.Get(), action);
-        item.LocalizedLabel = label;
-        return item;
-    }
+        => RegisterButton(id, group, position, label, action, "middle", null, null, null);
+
+    public static LegacySettingsMenuItem RegisterButton(string id, string group, Vector2 position, LegacyLocalizedText label, Action action,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => AddSetting(new LegacySettingsMenuItem { Id = id, Group = group, Type = LegacySettingsMenuItemType.Button,
+            LocalizedLabel = label, Label = label.Get(), ButtonAction = action,
+            Sort = sort, Width = width, ForcePosition = forcePosition, ForceWidth = forceWidth });
+
+    public static LegacySettingsMenuItem RegisterButton(string id, string group, LegacyLocalizedText label, Action action,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => RegisterButton(id, group, Vector2.zero, label, action, sort, width, forcePosition, forceWidth);
 
     public static LegacySettingsMenuItem RegisterToggle(string id, string group, Vector2 position, string label, LegacyBoolSettingBinding binding)
-    {
-        LegacySettingsMenuItem item = new LegacySettingsMenuItem
-        {
-            Id = id,
-            Group = group,
-            Type = LegacySettingsMenuItemType.Toggle,
-            Label = label,
-            UseAnchoredPosition = true,
-            AnchoredPosition = position,
-            BoolBinding = binding
-        };
-        Register(item);
-        return item;
-    }
+        => RegisterToggle(id, group, position, label, binding, "middle", null, null, null);
+
+    public static LegacySettingsMenuItem RegisterToggle(string id, string group, Vector2 position, string label, LegacyBoolSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => AddSetting(new LegacySettingsMenuItem { Id = id, Group = group, Type = LegacySettingsMenuItemType.Toggle,
+            Label = label, BoolBinding = binding,
+            Sort = sort, Width = width, ForcePosition = forcePosition, ForceWidth = forceWidth });
+
+    public static LegacySettingsMenuItem RegisterToggle(string id, string group, string label, LegacyBoolSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => RegisterToggle(id, group, Vector2.zero, label, binding, sort, width, forcePosition, forceWidth);
 
     public static LegacySettingsMenuItem RegisterToggle(string id, string group, Vector2 position, LegacyLocalizedText label, LegacyBoolSettingBinding binding)
-    {
-        LegacySettingsMenuItem item = RegisterToggle(id, group, position, label.Get(), binding);
-        item.LocalizedLabel = label;
-        return item;
-    }
+        => RegisterToggle(id, group, position, label, binding, "middle", null, null, null);
+
+    public static LegacySettingsMenuItem RegisterToggle(string id, string group, Vector2 position, LegacyLocalizedText label, LegacyBoolSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => AddSetting(new LegacySettingsMenuItem { Id = id, Group = group, Type = LegacySettingsMenuItemType.Toggle,
+            LocalizedLabel = label, Label = label.Get(), BoolBinding = binding,
+            Sort = sort, Width = width, ForcePosition = forcePosition, ForceWidth = forceWidth });
+
+    public static LegacySettingsMenuItem RegisterToggle(string id, string group, LegacyLocalizedText label, LegacyBoolSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => RegisterToggle(id, group, Vector2.zero, label, binding, sort, width, forcePosition, forceWidth);
 
     public static LegacySettingsMenuItem RegisterSlider(string id, string group, Vector2 position, string label, LegacyFloatSettingBinding binding)
-    {
-        LegacySettingsMenuItem item = new LegacySettingsMenuItem
-        {
-            Id = id,
-            Group = group,
-            Type = LegacySettingsMenuItemType.Slider,
-            Label = label,
-            UseAnchoredPosition = true,
-            AnchoredPosition = position,
-            FloatBinding = binding
-        };
-        Register(item);
-        return item;
-    }
+        => RegisterSlider(id, group, position, label, binding, "middle", null, null, null);
+
+    public static LegacySettingsMenuItem RegisterSlider(string id, string group, Vector2 position, string label, LegacyFloatSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => AddSetting(new LegacySettingsMenuItem { Id = id, Group = group, Type = LegacySettingsMenuItemType.Slider,
+            Label = label, FloatBinding = binding,
+            Sort = sort, Width = width, ForcePosition = forcePosition, ForceWidth = forceWidth });
+
+    public static LegacySettingsMenuItem RegisterSlider(string id, string group, string label, LegacyFloatSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => RegisterSlider(id, group, Vector2.zero, label, binding, sort, width, forcePosition, forceWidth);
 
     public static LegacySettingsMenuItem RegisterSlider(string id, string group, Vector2 position, LegacyLocalizedText label, LegacyFloatSettingBinding binding)
-    {
-        LegacySettingsMenuItem item = RegisterSlider(id, group, position, label.Get(), binding);
-        item.LocalizedLabel = label;
-        return item;
-    }
+        => RegisterSlider(id, group, position, label, binding, "middle", null, null, null);
+
+    public static LegacySettingsMenuItem RegisterSlider(string id, string group, Vector2 position, LegacyLocalizedText label, LegacyFloatSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => AddSetting(new LegacySettingsMenuItem { Id = id, Group = group, Type = LegacySettingsMenuItemType.Slider,
+            LocalizedLabel = label, Label = label.Get(), FloatBinding = binding,
+            Sort = sort, Width = width, ForcePosition = forcePosition, ForceWidth = forceWidth });
+
+    public static LegacySettingsMenuItem RegisterSlider(string id, string group, LegacyLocalizedText label, LegacyFloatSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => RegisterSlider(id, group, Vector2.zero, label, binding, sort, width, forcePosition, forceWidth);
 
     public static LegacySettingsMenuItem RegisterTextChoice(string id, string group, Vector2 position, string label, LegacyTextChoiceSettingBinding binding)
-    {
-        LegacySettingsMenuItem item = new LegacySettingsMenuItem
-        {
-            Id = id,
-            Group = group,
-            Type = LegacySettingsMenuItemType.TextChoice,
-            Label = label,
-            UseAnchoredPosition = true,
-            AnchoredPosition = position,
-            TextChoiceBinding = binding
-        };
-        Register(item);
-        return item;
-    }
+        => RegisterTextChoice(id, group, position, label, binding, "middle", null, null, null);
+
+    public static LegacySettingsMenuItem RegisterTextChoice(string id, string group, Vector2 position, string label, LegacyTextChoiceSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => AddSetting(new LegacySettingsMenuItem { Id = id, Group = group, Type = LegacySettingsMenuItemType.TextChoice,
+            Label = label, TextChoiceBinding = binding,
+            Sort = sort, Width = width, ForcePosition = forcePosition, ForceWidth = forceWidth });
+
+    public static LegacySettingsMenuItem RegisterTextChoice(string id, string group, string label, LegacyTextChoiceSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => RegisterTextChoice(id, group, Vector2.zero, label, binding, sort, width, forcePosition, forceWidth);
 
     public static LegacySettingsMenuItem RegisterTextChoice(string id, string group, Vector2 position, LegacyLocalizedText label, LegacyTextChoiceSettingBinding binding)
+        => RegisterTextChoice(id, group, position, label, binding, "middle", null, null, null);
+
+    public static LegacySettingsMenuItem RegisterTextChoice(string id, string group, Vector2 position, LegacyLocalizedText label, LegacyTextChoiceSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => AddSetting(new LegacySettingsMenuItem { Id = id, Group = group, Type = LegacySettingsMenuItemType.TextChoice,
+            LocalizedLabel = label, Label = label.Get(), TextChoiceBinding = binding,
+            Sort = sort, Width = width, ForcePosition = forcePosition, ForceWidth = forceWidth });
+
+    public static LegacySettingsMenuItem RegisterTextChoice(string id, string group, LegacyLocalizedText label, LegacyTextChoiceSettingBinding binding,
+        string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null)
+        => RegisterTextChoice(id, group, Vector2.zero, label, binding, sort, width, forcePosition, forceWidth);
+
+    private static LegacySettingsMenuItem AddSetting(LegacySettingsMenuItem item)
     {
-        LegacySettingsMenuItem item = RegisterTextChoice(id, group, position, label.Get(), binding);
-        item.LocalizedLabel = label;
+        Register(item); // Validate the complete definition before adding it to the registry.
         return item;
     }
 
@@ -225,6 +346,7 @@ public static class LegacySettingsMenuHelper
                 Items.RemoveAt(i);
             }
         }
+        foreach(var row in Resources.FindObjectsOfTypeAll<LegacySettingsLayoutMetadata>())if(row&&row.Item!=null&&string.Equals(row.Item.Id,id,StringComparison.OrdinalIgnoreCase))UnityEngine.Object.Destroy(row.gameObject);
         CreatedByGroup.Clear();
     }
 
@@ -269,6 +391,7 @@ public static class LegacySettingsMenuHelper
                 continue;
             }
 
+            if(System.Array.Exists(group.GetComponentsInChildren<LegacySettingsLayoutMetadata>(true),m=>m.Item!=null&&m.Item.Id==item.Id)){created.Add(item.Id);continue;}
             try
             {
                 GameObject go = CreateItemGameObject(group, item);
@@ -298,7 +421,7 @@ public static class LegacySettingsMenuHelper
         }
 
         Transform templateTransform = template.transform;
-        Transform parent = templateTransform.parent ? templateTransform.parent : group.transform;
+        Transform parent = group.transform;
         GameObject clone = (GameObject)UnityEngine.Object.Instantiate(templateTransform.gameObject);
         clone.name = "BigCityLegacySetting_" + item.Id;
         clone.transform.SetParent(parent, false);
@@ -315,9 +438,9 @@ public static class LegacySettingsMenuHelper
             cloneRect.anchoredPosition = templateRect.anchoredPosition;
         }
 
-        if (cloneRect && item.UseAnchoredPosition)
+        if (cloneRect && item.ForcePosition.HasValue)
         {
-            cloneRect.anchoredPosition = item.AnchoredPosition;
+            cloneRect.anchoredPosition = item.ForcePosition.Value;
         }
         if (cloneRect && item.Size.x > 0f && item.Size.y > 0f)
         {
@@ -359,6 +482,7 @@ public static class LegacySettingsMenuHelper
             menuButton.InitParent();
         }
 
+        clone.AddComponent<LegacySettingsLayoutMetadata>().Item=item;
         item.OnCreated?.Invoke(clone);
         return clone;
     }
@@ -413,12 +537,18 @@ public static class LegacySettingsMenuHelper
                 return button;
             }
         }
+        // A category containing only key bindings and fixed footer controls has no action template.
+        // Reuse a regular native action from another category, never a footer control.
+        if (type == LegacySettingsMenuItemType.Button)
+            for (var parent = group.transform.parent; parent; parent = parent.parent)
+                foreach (var button in parent.GetComponentsInChildren<MenuButtonEvent>(true))
+                    if (IsValidTemplate(button)) return button;
         return null;
     }
 
     private static bool IsValidTemplate(MenuButton button)
     {
-        return button && !button.GetComponent<LegacySettingsMenuRuntimeItem>() &&
+        return button && !IsStockFooter(button) && !button.GetComponent<LegacySettingsMenuRuntimeItem>() &&
                IndexOf(button.gameObject.name, "BigCityLegacySetting_") < 0;
     }
 
@@ -640,6 +770,11 @@ public enum LegacySettingsGroupMatchMode
 
 public sealed class LegacySettingsMenuItem
 {
+    public string Sort = "middle", Width;
+    public Vector2? ForcePosition;
+    public float? ForceWidth;
+    internal bool InternalRegistration, BeforeStock;
+    internal long RegistrationOrder;
     public string Id;
     public string Group;
     public LegacySettingsGroupMatchMode GroupMatchMode = LegacySettingsGroupMatchMode.NameContains;
@@ -661,6 +796,11 @@ public sealed class LegacySettingsMenuItem
 
     public void Validate()
     {
+        if(Sort!="top"&&Sort!="middle"&&Sort!="bottom")throw new ArgumentException("Sort: top, middle, bottom.");
+        if(Width!=null&&Width!="full"&&Width!="half")throw new ArgumentException("Width: full or half.");
+        if(ForcePosition.HasValue && (float.IsNaN(ForcePosition.Value.x) || float.IsInfinity(ForcePosition.Value.x) ||
+            float.IsNaN(ForcePosition.Value.y) || float.IsInfinity(ForcePosition.Value.y)))throw new ArgumentException("Invalid forcePosition.");
+        if(ForceWidth.HasValue&&(float.IsNaN(ForceWidth.Value)||float.IsInfinity(ForceWidth.Value)||ForceWidth<=0))throw new ArgumentException("Invalid forceWidth.");
         if (string.IsNullOrEmpty(Id))
         {
             throw new InvalidOperationException("Settings menu item requires Id.");

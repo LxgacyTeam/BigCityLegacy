@@ -17,9 +17,11 @@ namespace BigCityLegacy.Api
         public string Title;
         public Action OpenMenu;
         public Action<LegacyPluginMenuContext> DrawSettings;
+        internal Action OnDisposed;
         public void Dispose()
         {
             LegacyPluginMenus.Remove(Guid, this);
+            var callback = OnDisposed; OnDisposed = null; callback?.Invoke();
         }
     }
 

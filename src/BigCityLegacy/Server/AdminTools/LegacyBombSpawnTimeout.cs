@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using UnityEngine;
 
 internal sealed class LegacyBombSpawnTimeout : MonoBehaviour
@@ -11,7 +11,20 @@ internal sealed class LegacyBombSpawnTimeout : MonoBehaviour
         if (!NetManager.isServer) return true;
         if (!input) return false;
         var cooldown = input.GetComponent<LegacyBombSpawnTimeout>() ?? input.gameObject.AddComponent<LegacyBombSpawnTimeout>();
-        return cooldown.timer.TryAccept(Stopwatch.GetTimestamp());
+        if (!cooldown.timer.TryAccept(Stopwatch.GetTimestamp())) return false;
+        int total = 0, owned = 0;
+        foreach (var bomb in Object.FindObjectsOfType<NetBomb>())
+        {
+            if (!bomb.isServer || !bomb.gameObject.activeInHierarchy) continue;
+            total++;
+            if (bomb.netInputControlInstallIt == input.gameObject) owned++;
+        }
+        return WithinLimits(total,owned);
+    }
+    internal static bool WithinLimits(int total,int owned)
+    {
+        return (LegacyServerLimits.MaxBombs == 0 || total < LegacyServerLimits.MaxBombs) &&
+            (LegacyServerLimits.MaxBombsByPlayer == 0 || owned < LegacyServerLimits.MaxBombsByPlayer);
     }
 }
 
