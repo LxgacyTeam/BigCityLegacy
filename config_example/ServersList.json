@@ -13,12 +13,12 @@
       "lang": "ru",
       "menuGroup": "FreeRoam",
       "serverMode": "None",
-      "onlineProtocolVersion": 94,
+      "onlineProtocolVersion": 95,
       "includeInAuto": true,
       "showIfOffline": false,
       "self": true
     },
-      {
+    {
       "id": "en-race-01",
       "name": "EN Race #1",
       "connectIp": "127.0.0.1",
@@ -28,7 +28,7 @@
       "lang": "en",
       "menuGroup": "Race",
       "serverMode": "Race",
-      "onlineProtocolVersion": 94,
+      "onlineProtocolVersion": 95,
       "includeInAuto": true,
       "showIfOffline": false,
       "self": false
