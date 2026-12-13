@@ -60,7 +60,7 @@
       "codebergDl": "https://codeberg.org/LxgacyTeam/community-plugins/media/branch/main/plugins/CinematicCameraPlus/releases/CinematicCameraPlus_5.0.0.zip",
       "size": 10184,
       "keyFiles": [
-        "CinematicCameraPlus.dll"
+        "CinematicCameraPlus/CinematicCameraPlus.dll"
       ]
     },
     {
@@ -72,17 +72,17 @@
       "codebergDl": "https://codeberg.org/LxgacyTeam/community-plugins/media/branch/main/plugins/WinterPack/releases/WinterPack-1.0.1.zip",
       "size": 27101650,
       "keyFiles": [
-        "WinterPack.dll"
+        "WinterPack/WinterPack.dll"
       ]
     },
     {
       "name": "AdvancedHUD (by Mr_Dodep)",
-      "version": "1.4.0",
+      "version": "1.6.6",
       "githubRepo": "https://github.com/LxgacyTeam/community-plugins/tree/main/plugins/AdvancedHUD",
-      "githubDl": "https://raw.githubusercontent.com/LxgacyTeam/community-plugins/refs/heads/main/plugins/AdvancedHUD/releases/AdvancedHUD-1.4.0.zip",
+      "githubDl": "https://raw.githubusercontent.com/LxgacyTeam/community-plugins/refs/heads/main/plugins/AdvancedHUD/releases/AdvancedHUD-1.6.6.zip",
       "codebergRepo": "https://codeberg.org/LxgacyTeam/community-plugins/src/branch/main/plugins/AdvancedHUD",
-      "codebergDl": "https://codeberg.org/LxgacyTeam/community-plugins/media/branch/main/plugins/AdvancedHUD/releases/AdvancedHUD-1.4.0.zip",
-      "size": 13650,
+      "codebergDl": "https://codeberg.org/LxgacyTeam/community-plugins/media/branch/main/plugins/AdvancedHUD/releases/AdvancedHUD-1.6.6.zip",
+      "size": 23276,
       "keyFiles": [
         "AdvancedHUD/AdvancedHUD.dll"
       ]
