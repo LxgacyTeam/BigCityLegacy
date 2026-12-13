@@ -60,6 +60,8 @@ internal static class LegacyPatchManager
         PatchClass(typeof(WorldSpawnPatches));
         PatchClass(typeof(InputPatches));
         PatchClass(typeof(VinylPortCameraPatches));
+        PatchClass(typeof(BigCityLegacy.Vinyls.VinylEditorRedrawPatch));
+        PatchClass(typeof(BigCityLegacy.Vinyls.VinylEditorLayerOrderPatch));
         PatchClass(typeof(ChatEventsPatches));
         PatchClass(typeof(PlayerPropertiesPatches));
         PatchClass(typeof(LockedVehicleEntryPatches));

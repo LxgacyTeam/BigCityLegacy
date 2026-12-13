@@ -75,7 +75,7 @@ Arguments with values use a strict colon syntax:
 | -Mode:[value] | Game mode on the server. | None / RP / Race / CS / CS_Sur |
 | -maxCars:[value] | Maximum possible number of cars on the server.<br />Default: 100 | Number of cars; 0 = unlimited. |
 | -maxCarsByPlayer:[value] | Maximum possible number of cars per player.<br />Default: 15 | Number of cars; 0 = unlimited. |
-| -maxVinylLayers:[number] | Vinyl layers per vehicle, including body and glass. Default: 1024. | 1..4096; 0 = transport maximum 4096 |
+| -maxVinylLayers:[number] | Body vinyl layers per vehicle. The default is 1024. CarXml for the entire vehicle is limited to 1 MiB. | 1..4096; 0 = maximum 4096 |
 | -CarSpawnTimeout:[value] | Minimum interval between car spawns by the same player. Default: 1000 ms. | Integer milliseconds; 0 = no delay. |
 | -maxNikLength:[value] | Maximum possible player nickname length on the server.<br />Default: 20 | Nickname length; 0 = unlimited. |
 | -noChatEvents | Disables chat notifications about server events, currently player connect/disconnect messages. | - |

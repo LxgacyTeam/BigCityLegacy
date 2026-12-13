@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -11,7 +11,7 @@
     <RootNamespace>BigCityLegacy</RootNamespace>
     <OutputPath>bin\$(Configuration)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-	<GameDir Condition="'$(GameDir)' == ''">..\prod_game</GameDir>
+	<GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\MadOut2_BigCityOnline</GameDir>
     <ManagedDir>$(GameDir)\game_Data\Managed</ManagedDir>
     <BepInExDir>$(GameDir)\BepInEx\core</BepInExDir>
     <LegacyUIFrameworkDll Condition="'$(LegacyUIFrameworkDll)' == ''">$(OutputPath)\LegacyUIFramework.dll</LegacyUIFrameworkDll>
@@ -68,7 +68,8 @@
   <ItemGroup>
     <Compile Remove="libs\LegacyUIFramework\**" />
     <Compile Remove="src/PluginManager.Preloader/**/*.cs" />
-    <PackageReference Include="Markdig" Version="0.31.0" />
+    <PackageReference Include="Markdig" Version="0.31.0" Condition="'$(MarkdigDll)' == ''" />
+    <Reference Include="Markdig" Condition="'$(MarkdigDll)' != ''"><HintPath>$(MarkdigDll)</HintPath><Private>true</Private></Reference>
     <Reference Include="System.Net.Http" />
     <!-- Ship the Mono runtime implementation; framework reference assemblies are not deployable. -->
     <Reference Include="System.IO.Compression">
@@ -284,6 +285,6 @@
   <ItemGroup><EmbeddedResource Include="src/BigCityLegacy/Resources/pluginmanager-icons/*.png" LogicalName="PluginManager.Icons.%(Filename)%(Extension)" /></ItemGroup>
   <Target Name="CopyPluginManagerPreloader" AfterTargets="Build">
     <Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(TargetDir)patchers" />
-	<Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(GameDir)\BepInEx\patchers" />
+	<Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(GameDir)\BepInEx\patchers" Condition="'$(CopyToPlugins)' == 'true'" />
   </Target>
 </Project>

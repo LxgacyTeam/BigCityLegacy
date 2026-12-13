@@ -4,19 +4,39 @@ using UnityEngine;
 internal static class LegacyGazelCanopy
 {
     private const string FabricName = "Brezent_6";
+    private const string CanopyName = "GazelCanopy";
     private static Mesh mesh;
     private static Material material;
     private static int fabricLookupFrame = -1;
 
+    //Patched by zzest() because the developers disabled this bullshit
     internal static void Attach(CarControl car)
     {
-        if (NetManager.isServer || !car.tr_view || car.tr_view.Find("GazelCanopy"))
+        var view = car.tr_view;
+        if (NetManager.isServer || !view)
             return;
 
         PrepareMaterial();
         if (!mesh) mesh = CreateMesh();
-        var canopy = new GameObject("GazelCanopy") { layer = car.tr_view.gameObject.layer };
-        canopy.transform.SetParent(car.tr_view, false);
+
+        var near = car.view_LOD1;
+        if (!near) near = view.Find("LOD1");
+        var far = car.view_LOD2;
+        if (!far) far = view.Find("LOD2");
+        AddToLod(view, near ? near : view);
+        if (near && far && far != near)
+            AddToLod(view, far);
+    }
+
+    private static void AddToLod(Transform view, Transform lod)
+    {
+        if (lod.Find(CanopyName))
+            return;
+
+        var canopy = new GameObject(CanopyName) { layer = view.gameObject.layer };
+        // The procedural vertices are in View space.
+        canopy.transform.SetParent(view, false);
+        canopy.transform.SetParent(lod, true);
         canopy.AddComponent<MeshFilter>().sharedMesh = mesh;
         canopy.AddComponent<MeshRenderer>().sharedMaterial = material;
     }

@@ -288,7 +288,7 @@ public class LegacyVinylPort : MonoBehaviour
             string file = files[i];
             try
             {
-                if (new FileInfo(file).Length > LegacyVinylPackCodec.MaxCharacters * 4L) continue;
+                if (new FileInfo(file).Length > BigCityLegacy.SvgVinylXml.DocumentBytes) continue;
                 XmlDocument pack = LegacyVinylPackCodec.ReadXml(File.ReadAllText(file));
 
                 XmlElement root = pack.DocumentElement;
@@ -502,7 +502,7 @@ public class LegacyVinylPort : MonoBehaviour
             XmlDocument pack = LegacyVinylPackCodec.Export(LegacyVinylPackCodec.ReadXml(xml), curCar);
             Directory.CreateDirectory(carDir);
             string outputPath = Path.Combine(carDir, Sanitize(packName) + ".vinyl");
-            pack.Save(outputPath);
+            File.WriteAllText(outputPath, pack.OuterXml, LegacyCarXmlCodec.Utf8);
             packName = "";
             RefreshPacks(false);
             Flash(LegacyLocalizer.Text("Export done!", "Экспорт готов!"));
