@@ -283,6 +283,13 @@
     <Copy SourceFiles="$(TargetDir)LegacyUIFramework.Blur.dll" DestinationFolder="$(GameDir)\BepInEx\plugins\BigCityLegacy" Condition="Exists('$(TargetDir)LegacyUIFramework.Blur.dll')" />
   </Target>
   <ItemGroup><EmbeddedResource Include="src/BigCityLegacy/Resources/pluginmanager-icons/*.png" LogicalName="PluginManager.Icons.%(Filename)%(Extension)" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="src/BigCityLegacy/Resources/road-navigation.bundle" LogicalName="BigCityLegacy.RoadNavigation.bundle" />
+    <Reference Include="UnityEngine.AIModule">
+      <HintPath>$(ManagedDir)\UnityEngine.AIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
   <Target Name="CopyPluginManagerPreloader" AfterTargets="Build">
     <Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(TargetDir)patchers" />
 	<Copy SourceFiles="src/PluginManager.Preloader/bin/$(Configuration)/net472/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(GameDir)\BepInEx\patchers" Condition="'$(CopyToPlugins)' == 'true'" />

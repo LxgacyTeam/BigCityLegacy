@@ -40,6 +40,8 @@ internal static class LegacyPatchManager
         PatchClass(typeof(SocialLinkRewardPatches));
         PatchClass(typeof(NetConnectAndControlPatches));
         PatchClass(typeof(NetUIPatches));
+        if (!NetManagerTools.isCommandLineArgHaveServerStr())
+            PatchClass(typeof(RoadNavigationPatches));
         PatchClass(typeof(RadialMenuPatches));
         PatchClass(typeof(ServerConfigPatches));
         PatchClass(typeof(NetworkPatches));
