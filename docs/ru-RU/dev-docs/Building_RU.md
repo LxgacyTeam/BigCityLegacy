@@ -16,6 +16,8 @@ cd BigCityLegacy
 dotnet build -c Release -p:GameDir="path\to\game\dir" -p:CopyToPlugins=true
 ```
 
+Сборка Release создаёт архивы `BigCityLegacy-<версия>-win.zip` и `BigCityLegacy-<версия>-linux.zip` в `bin/Release`. Сборка с `-c Debug` создаёт архивы с суффиксами `-debug-win.zip` и `-debug-linux.zip` в `bin/Debug`. Для каждой конфигурации DLL общая для обеих платформ и содержит оба NavMesh. Распакуйте подходящий архив в корень игры с BepInEx. Для сборки без архивов передайте `-p:CreateReleasePackages=false`.
+
 > [!NOTE]
 > При открытии проекта в Visual Studio **обязательно** укажите путь к корневой папке игры в атрибуте `<GameDir>` во всех файлах `.csproj`. После все необходимые Unity и BepInEx сборки подключатся автоматически
 
