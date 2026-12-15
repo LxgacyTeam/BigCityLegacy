@@ -7,7 +7,8 @@ using UnityEngine.Rendering;
 
 internal static class LegacyRoadNavigation
 {
-    private const string BundleResource = "BigCityLegacy.RoadNavigation.bundle";
+    private const string WindowsBundle = "BigCityLegacy.RoadNavigation.bundle";
+    private const string LinuxBundle = "BigCityLegacy.RoadNavigation.Linux.bundle";
     private const string AssetPath = "assets/minimaproadnavmesh.asset";
     // The exported minimap roads were baked on a plane above the gameplay world.
     private const float RoadHeight = 1239.58f;
@@ -31,6 +32,12 @@ internal static class LegacyRoadNavigation
     private static Vector3[] corners = Array.Empty<Vector3>();
     private static float lastQuery;
     private static Material material;
+
+    internal static string BundleForPlatform(RuntimePlatform platform)
+    {
+        return platform == RuntimePlatform.LinuxPlayer || platform == RuntimePlatform.LinuxEditor
+            ? LinuxBundle : WindowsBundle;
+    }
 
     internal static void Draw(MiniMap_Render map, CommandBuffer commands, int renderHeight,
         Vector3 origin, Vector3 destination)
@@ -111,7 +118,8 @@ internal static class LegacyRoadNavigation
         {
             if (!roadData)
             {
-                using var input = typeof(LegacyRoadNavigation).Assembly.GetManifestResourceStream(BundleResource);
+                string resource = BundleForPlatform(Application.platform);
+                using var input = typeof(LegacyRoadNavigation).Assembly.GetManifestResourceStream(resource);
                 if (input == null) throw new InvalidDataException("Road NavMesh resource is missing.");
                 using var buffer = new MemoryStream();
                 input.CopyTo(buffer);

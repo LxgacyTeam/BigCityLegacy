@@ -285,6 +285,7 @@
   <ItemGroup><EmbeddedResource Include="src/BigCityLegacy/Resources/pluginmanager-icons/*.png" LogicalName="PluginManager.Icons.%(Filename)%(Extension)" /></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="src/BigCityLegacy/Resources/road-navigation.bundle" LogicalName="BigCityLegacy.RoadNavigation.bundle" />
+    <EmbeddedResource Include="src/BigCityLegacy/Resources/road-navigation-linux.bundle" LogicalName="BigCityLegacy.RoadNavigation.Linux.bundle" />
     <Reference Include="UnityEngine.AIModule">
       <HintPath>$(ManagedDir)\UnityEngine.AIModule.dll</HintPath>
       <Private>false</Private>
