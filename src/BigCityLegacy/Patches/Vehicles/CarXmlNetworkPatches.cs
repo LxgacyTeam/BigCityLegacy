@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using BigCityLegacy.Api;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -10,26 +12,50 @@ internal static class CarXmlNetworkPatches
     [HarmonyPrefix]
     private static bool Spawn(string xmlData) { return !NetworkServer.active || LegacyServerVinylLimit.Accept(xmlData); }
 
+    [HarmonyPatch(typeof(NetInputControl), "DeliveryCar")]
+    [HarmonyPostfix]
+    private static void WarnAboutFallback(NetInputControl __instance, string xmlData, bool __runOriginal)
+    {
+        if (!__runOriginal || !NetworkServer.active || !__instance.netConnect ||
+            !LegacyCarBundles.Plugin.UsesServerFallback(xmlData, out string model)) return;
+        var connection = __instance.netConnect.conn;
+        var peer = LegacyPluginTransport.Peers(LegacyPluginApiHost.InternalContext)
+            .FirstOrDefault(candidate => !candidate.IsServer && candidate.Connection == connection);
+        if (peer == null) return;
+        LegacyNativeUINetwork.Alert(peer, new LegacyAlertOptions
+        {
+            Message = $"The server does not have the vehicle model {model}. Its physics may behave incorrectly.",
+            MessageRu = $"Модель {model} отсутствует на сервере. Физика автомобиля может работать некорректно.",
+            Display = LegacyAlertDisplay.Hint,
+            BlockInput = false
+        });
+    }
+
     [HarmonyPatch(typeof(NetControl), "SetXmlDataServer")]
     [HarmonyPrefix]
-    private static bool Paint(NetControl __instance, string setXmlData)
-    { return !NetworkServer.active || !(__instance.control is CarControl) || LegacyServerVinylLimit.Accept(setXmlData); }
+    private static bool Paint(NetControl __instance, ref string setXmlData)
+    {
+        if (!NetworkServer.active || !(__instance.control is CarControl)) return true;
+        if (!LegacyServerVinylLimit.Accept(setXmlData)) return false;
+        LegacyCarBundles.Plugin.PreserveNetworkModel(__instance, ref setXmlData);
+        return true;
+    }
 
     [HarmonyPatch(typeof(NetManager), "OnStartServer")]
     [HarmonyPostfix]
-    private static void ServerStart() { LegacyCarXmlNetwork.StartServer(); }
+    private static void ServerStart() { LegacyCarXmlNetwork.StartServer(); LegacyRaceXmlNetwork.StartServer(); }
 
     [HarmonyPatch(typeof(NetManager), "OnStopServer")]
     [HarmonyPostfix]
-    private static void ServerStop() { LegacyCarXmlNetwork.StopServer(); }
+    private static void ServerStop() { LegacyCarXmlNetwork.StopServer(); LegacyRaceXmlNetwork.StopServer(); }
 
     [HarmonyPatch(typeof(NetManager), "OnStartClient")]
     [HarmonyPostfix]
-    private static void ClientStart(NetworkClient client) { LegacyCarXmlNetwork.StartClient(client); }
+    private static void ClientStart(NetworkClient client) { LegacyCarXmlNetwork.StartClient(client); LegacyRaceXmlNetwork.StartClient(client); }
 
     [HarmonyPatch(typeof(NetManager), "OnStopClient")]
     [HarmonyPostfix]
-    private static void ClientStop() { LegacyCarXmlNetwork.StopClient(); }
+    private static void ClientStop() { LegacyCarXmlNetwork.StopClient(); LegacyRaceXmlNetwork.StopClient(); }
 
     [HarmonyPatch(typeof(NetConnect), "InitInputControl")]
     [HarmonyPostfix]

@@ -340,8 +340,11 @@ internal sealed class LegacyUserSettingsScroll : MonoBehaviour
         var track = slider.transform.Find("SliderRoot") as RectTransform;
         if (!track)
             return;
-        var valueWidth = Mathf.Max(68f, slider.value.preferredWidth + 8f);
-        var labelWidth = Mathf.Min(slider.text.preferredWidth + 8f, width * 0.52f);
+        const float nativeTrackWidth = 273.3f;
+        var trackWidth = Mathf.Min(nativeTrackWidth, width * .32f);
+        var valueWidth = Mathf.Min(Mathf.Max(68f, slider.value.preferredWidth + 8f), width * .3f);
+        float right = ValueRightInset + valueWidth + 12f;
+        var labelWidth = Mathf.Max(0f, width - right - trackWidth - 20f);
         var label = slider.text.rectTransform;
         label.anchorMin = label.anchorMax = new Vector2(0f, 0.5f);
         label.pivot = new Vector2(0f, 0.5f);
@@ -355,11 +358,10 @@ internal sealed class LegacyUserSettingsScroll : MonoBehaviour
         value.pivot = new Vector2(1f, 0.5f);
         value.anchoredPosition = new Vector2(-ValueRightInset, 0f);
         value.sizeDelta = new Vector2(valueWidth, value.sizeDelta.y);
-        var left = labelWidth + 20f;
-        track.anchorMin = track.anchorMax = new Vector2(0f, 0.5f);
-        track.pivot = new Vector2(0f, 0.5f);
-        track.anchoredPosition = new Vector2(left, 0f);
-        track.sizeDelta = new Vector2(Mathf.Max(30f, width - left - valueWidth - ValueRightInset - 12f), track.sizeDelta.y);
+        track.anchorMin = track.anchorMax = new Vector2(1f, 0.5f);
+        track.pivot = new Vector2(1f, 0.5f);
+        track.anchoredPosition = new Vector2(-right, 0f);
+        track.sizeDelta = new Vector2(trackWidth, track.sizeDelta.y);
         if(track.childCount>0&&track.GetChild(0) is RectTransform fill)
             fill.sizeDelta=new Vector2(track.rect.width*Mathf.Clamp01(slider.GetAlpha()),fill.sizeDelta.y);
     }

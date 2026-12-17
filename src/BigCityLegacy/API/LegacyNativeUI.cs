@@ -66,6 +66,8 @@ internal static class LegacyNativeUI
     private static BigCityLegacy.UI.LegacyUIWindow launcher, warning;
     private static LegacyUIScrollView scroll;
     private static Binding capture;
+    private static int captureEscapeFrame = -1;
+    internal static bool IsCapturing => capture != null || captureEscapeFrame == Time.frameCount;
     private static readonly HashSet<KeyCode> captured=new HashSet<KeyCode>();
     private static readonly KeyCode[] allKeys=((KeyCode[])Enum.GetValues(typeof(KeyCode))).Where(k=>(int)k>0).Distinct().ToArray();
     private static float changed;
@@ -166,7 +168,7 @@ internal static class LegacyNativeUI
             warning=new LegacyUIWindow(L("Hotkey conflicts","Конфликты сочетаний клавиш"),new Rect(120,120,680,360),new LegacyUIWindowOptions {ShowCloseButton=true,InputBlockMode=LegacyUIInputBlockMode.Window,BackdropBlur=true});
         if(capture!=null)
         {
-            if(Input.GetKeyDown(KeyCode.Escape)){capture=null;captured.Clear();}
+            if(Input.GetKeyDown(KeyCode.Escape)){captureEscapeFrame=Time.frameCount;capture=null;captured.Clear();}
             else {
                 foreach(var key in allKeys)if(Input.GetKeyDown(key))captured.Add(Canonical(key));
                 if(captured.Count>3)captured.Clear();

@@ -65,5 +65,15 @@ public static class PluginManagerPatcher
 
             BepInEx.Logging.Logger.CreateLogSource("BCL Plugin Manager").LogError("Queued operation failed; previous files restored when possible: " + e);
         }
+
+        try
+        {
+            string journal = System.IO.Path.Combine(Paths.GameRootPath, "BigCityLegacy/plugin-manager/rollback/prepared");
+            if (!System.IO.File.Exists(journal)) PluginManagerMigration.Run(Paths.GameRootPath);
+        }
+        catch (Exception e)
+        {
+            BepInEx.Logging.Logger.CreateLogSource("BCL Plugin Manager").LogError("Plugin file migration failed: " + e);
+        }
     }
 }

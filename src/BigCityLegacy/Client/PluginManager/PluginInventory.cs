@@ -56,7 +56,7 @@ internal static class PluginInventory
                                 Path = file,
                                 Disabled = dir == "disabled"
                             };
-                            string receipt = file + ".manager.json";
+                            string receipt = PluginManagerMetadata.Existing(file, PluginManagerMetadata.Receipt);
                             if (File.Exists(receipt))
                             {
                                 var saved = JsonConvert.DeserializeObject<ManagedPlugin>(File.ReadAllText(receipt));

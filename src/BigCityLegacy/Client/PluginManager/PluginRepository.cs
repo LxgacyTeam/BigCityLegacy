@@ -168,6 +168,8 @@ internal static class PluginManagerSettings
     }
 
     internal static bool ShowIncompatible { get => I("showIncompatible") != 0; set => S("showIncompatible", value ? 1 : 0); }
+    internal static int ManifestCache { get => Math.Max(0, Math.Min(2, I("manifestCache", 1))); set => S("manifestCache", value); }
+    internal static bool PreloadManifests { get => I("preloadManifests") != 0; set => S("preloadManifests", value ? 1 : 0); }
     internal static string EmulatePlatform { get => T("emulatePlatform"); set => W("emulatePlatform", value); }
     internal static string EmulateVersion { get => T("emulateVersion"); set => W("emulateVersion", value); }
     internal static bool Startup { get => I("startup") != 0; set => S("startup", value ? 1 : 0); }

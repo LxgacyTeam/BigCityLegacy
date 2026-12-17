@@ -130,12 +130,26 @@ namespace BigCityLegacy.Api
         bool TryGetVehicle(Control control, out CarControl vehicle);
         /// <summary>Finds the locally known network owner of an active vehicle.</summary>
         bool TryGetVehicleOwner(CarControl vehicle, out NetInputControl networkPlayer);
+        /// <summary>Reads the active native waypoint on this client.</summary>
+        bool TryGetUserWaypoint(out Vector3 position);
+        /// <summary>Places the native user waypoint and requests its road route.</summary>
+        bool TrySetUserWaypoint(Vector3 position);
+        /// <summary>Adds a local marker. Pass null for the native waypoint sprite.</summary>
+        IDisposable AddMapMarker(Vector3 position, Color color, string label = null, Sprite icon = null, bool route = false);
+        /// <summary>Creates a local race checkpoint with a one-shot callback on collection.</summary>
+        ILegacyMapCheckpoint AddMapCheckpoint(Vector3 position, Quaternion rotation, float radius = 12f,
+            bool finish = false, bool showIcon = true, bool showEventPoint = true, Action collected = null);
         float Health(Control target);
         void Damage(Control target, float amount);
         void SetHealth(Control target, float health);
         void Teleport(Control target, Vector3 position, Quaternion rotation);
         void Respawn(NetInputControl player, Vector3 position, Quaternion rotation);
         void Repair(CarControl vehicle);
+    }
+
+    public interface ILegacyMapCheckpoint : IDisposable
+    {
+        float Radius { get; set; }
     }
 }
 
@@ -221,7 +235,7 @@ internal sealed class LegacyGameEvents : BigCityLegacy.Api.ILegacyGameEvents
             Ready = new LegacyEventStream<BigCityLegacy.Api.LegacyNetworkEvent>(c,"network.ready"), Disconnected = new LegacyEventStream<BigCityLegacy.Api.LegacyNetworkEvent>(c,"network.disconnected") };
     }
 }
-internal sealed class LegacyGameActions : BigCityLegacy.Api.ILegacyGameActions
+internal sealed partial class LegacyGameActions : BigCityLegacy.Api.ILegacyGameActions
 {
     private readonly LegacyPluginContext owner;
     internal LegacyGameActions(LegacyPluginContext owner) { this.owner = owner; }

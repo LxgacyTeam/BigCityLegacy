@@ -165,6 +165,13 @@ internal static class ServerCarSleepPatches
                netControl.netIdentity.clientAuthorityOwner != null;
     }
 
+    private static bool UsesCustomModel(CarControl car) => car.net_control &&
+        !string.IsNullOrEmpty(LegacyCarBundles.Plugin.ReadModel(car.net_control.xmlData));
+
+    private static bool ShouldKeepCustomCarAwake(CarControl car) => car.body && car.body.useGravity &&
+        !car.body.isKinematic && car.ph_car && car.ph_car.num_wheel_contacts == 0 &&
+        !IsClientOwnedCar(car) && UsesCustomModel(car);
+
     internal static bool IsSleepingFastPathCandidate(CarControl car)
     {
         if (car == null || !NetManager.isServer || !SleepFastPathEnabled)
@@ -214,29 +221,27 @@ internal static class ServerCarSleepPatches
     [HarmonyPrefix]
     private static bool CarControl_UpSleep_Prefix(CarControl __instance)
     {
-        if (!AggressiveSleepEnabled)
-        {
-            return true;
-        }
-
-        LogAggressiveSleepOnce();
-
         if (__instance == null || !NetManager.isServer)
         {
             return true;
         }
 
-        Rigidbody body = __instance.body;
-        if (body == null || body.isKinematic)
+        float now = nTime.GameThisFrame;
+        if (ShouldKeepCustomCarAwake(__instance))
         {
+            __instance.timeCheckBodySleep = now;
             return false;
         }
+
+        if (!AggressiveSleepEnabled) return true;
+        LogAggressiveSleepOnce();
+        Rigidbody body = __instance.body;
+        if (body == null || body.isKinematic) return false;
 
         float threshold = __instance.nowHandleUser
             ? DrivenCarSleepThreshold
             : EmptyCarSleepThreshold;
 
-        float now = nTime.GameThisFrame;
         if (__instance.angM >= threshold || __instance.linM >= threshold)
         {
             // Critical: reset the quiet-period timestamp while a car is
@@ -272,11 +277,19 @@ internal static class ServerCarSleepPatches
     [HarmonyPrefix]
     private static bool CarControl_mFixedUpdate_Prefix(CarControl __instance, bool calledFromParent)
     {
-        if (!SleepFastPathEnabled || __instance == null || !NetManager.isServer)
+        if (__instance == null || !NetManager.isServer)
         {
             return true;
         }
 
+        if (__instance.body && __instance.body.IsSleeping() && ShouldKeepCustomCarAwake(__instance))
+        {
+            __instance.body.WakeUp();
+            __instance.isBodySleep = false;
+            __instance.timeCheckBodySleep = nTime.GameThisFrame;
+            return true;
+        }
+        if (!SleepFastPathEnabled) return true;
         LogSleepFastPathOnce();
 
         if (!IsSleepingFastPathCandidate(__instance))

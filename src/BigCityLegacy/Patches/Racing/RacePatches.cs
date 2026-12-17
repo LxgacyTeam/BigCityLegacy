@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Xml;
 using HarmonyLib;
 using UnityEngine;
@@ -7,6 +8,68 @@ using UnityEngine.Networking;
 [HarmonyPatch]
 internal static class RacePatches
 {
+    private sealed class RaceWireData { internal string Xml; }
+    private static readonly ConditionalWeakTable<RaceDirectionPoints, RaceWireData> WireData =
+        new ConditionalWeakTable<RaceDirectionPoints, RaceWireData>();
+
+    private static string BuildWireData(RaceDirectionPoints track)
+    {
+        return WireData.GetValue(track, point =>
+        {
+            var document = new XmlDocument { XmlResolver = null };
+            document.LoadXml(point.SaveRace());
+            // Reserve enough bytes for either value of the per-match option below.
+            document.DocumentElement.SetAttribute("allowNitroPurchase", "false");
+            string xml = document.OuterXml;
+            int bytes = System.Text.Encoding.UTF8.GetByteCount(xml);
+            if (bytes <= LegacyRaceXmlNetwork.MaxBytes) return new RaceWireData { Xml = xml };
+            Debug.LogWarning($"[BCL Events] Track '{point.name}' exceeds the 4 MiB race XML limit ({bytes} bytes).");
+            return new RaceWireData();
+        }).Xml;
+    }
+
+    private static System.Collections.Generic.IEnumerable<Transform> SupportedTracks(bool parkour)
+    {
+        string category = parkour ? "Parkurs" : "NetRace";
+        foreach (var list in EventsList.instances)
+        {
+            if (!list || list.savePostfix != category) continue;
+            foreach (var item in list.evenTransforms)
+            {
+                var track = item ? item.GetComponent<RaceDirectionPoints>() : null;
+                if (track && !track.dontUseOnline && BuildWireData(track) != null)
+                    yield return item;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(Net_EventStartManager), "StartEventIfNeed"), HarmonyPrefix]
+    private static bool RequireNetworkableTrack(bool ___needInitOne, float ___timeBetweenRaces)
+    {
+        if (!NetManager.isServer || !UNet_Settings.me ||
+            (!___needInitOne && nTime.NetworkTimeCached - Net_EventStartManager.lastTimeStartEvent <= 30000f + ___timeBetweenRaces))
+            return true;
+        var mode = UNet_Settings.me.lockMode;
+        if (mode != UNet_Settings.Mode.Race && mode != UNet_Settings.Mode.RaceParcur) return true;
+        using (var tracks = SupportedTracks(mode == UNet_Settings.Mode.RaceParcur).GetEnumerator())
+            return tracks.MoveNext();
+    }
+
+    [HarmonyPatch(typeof(EventsList), "GetRandomRace"), HarmonyPrefix]
+    private static bool SelectNetworkableTrack(bool isParkurRace, ref int ___useIndexRace,
+        ref int ___useIndexParurRace, System.Collections.Generic.List<string> ___lastUsedRaces, ref string __result)
+    {
+        if (!NetManager.isServer) return true;
+        var tracks = new System.Collections.Generic.List<Transform>(SupportedTracks(isParkurRace));
+        if (tracks.Count == 0) return true; // The event scheduler defers until a track is available.
+        var unused = tracks.FindAll(track => !___lastUsedRaces.Contains(track.name));
+        if (unused.Count > 0) tracks = unused;
+        ref int index = ref (isParkurRace ? ref ___useIndexParurRace : ref ___useIndexRace);
+        index = (index + 1) % tracks.Count;
+        __result = tracks[index].name;
+        return false;
+    }
+
     [HarmonyPatch(typeof(RaceDirectionPoints), "SaveRace")]
     [HarmonyPostfix]
     private static void RaceDirectionPoints_SaveRace_Postfix(RaceDirectionPoints __instance, ref string __result)
@@ -77,10 +140,10 @@ internal static class RacePatches
         {
             __instance.NetworklapsCount = points.isSprint ? 1 : __instance.GetRndLapsCount();
         }
-        var raceDocument = new XmlDocument();
-        raceDocument.LoadXml(points.SaveRace());
+        var raceDocument = new XmlDocument { XmlResolver = null };
+        raceDocument.LoadXml(BuildWireData(points));
         raceDocument.DocumentElement.SetAttribute("allowNitroPurchase", LegacyRaceCarRules.AllowNitroPurchase ? "true" : "false");
-        __instance.NetworkeventDataXml = raceDocument.OuterXml;
+        __instance.NetworkeventDataXml = LegacyRaceXmlNetwork.Prepare(__instance, raceDocument.OuterXml);
         __instance.startPoses = points.GetComponent<StartPoses>();
         LegacyParkourObjects.SpawnOnServer(__instance, points);
         var info = points.GetComponent<UI_Event_Item_Info>();
@@ -97,14 +160,42 @@ internal static class RacePatches
             Debug.LogWarning("[Client] function 'System.Void NetRace::BeginRaceOnClient()' called on server");
             return false;
         }
+        string xml = LegacyRaceXmlNetwork.Resolve(__instance);
+        if (!string.IsNullOrEmpty(xml)) StartClientRace(__instance, xml);
+        return false;
+    }
+
+    [HarmonyPatch(typeof(NetRace), "OnStartClient")]
+    [HarmonyPatch(typeof(NetRace), "OnDeserialize")]
+    [HarmonyPostfix]
+    private static void PreloadRace(NetRace __instance)
+    {
+        if (NetworkClient.active) LegacyRaceXmlNetwork.Observe(__instance);
+    }
+
+    [HarmonyPatch(typeof(Net_BaseEvent), "AddPlayer")]
+    [HarmonyPrefix]
+    private static bool WaitForRoute(Net_BaseEvent __instance, NetInputControl netInput, string jsonData, ushort setID)
+        => !NetManager.isServer || !(__instance is NetRace race) || LegacyRaceXmlNetwork.MayJoin(race, netInput, jsonData, setID);
+
+    [HarmonyPatch(typeof(Net_BaseEvent), "PlayerAsk_RemovedMeFromEvent")]
+    [HarmonyPrefix]
+    private static void CancelRouteJoin(Net_BaseEvent __instance, NetInputControl inputGo)
+    {
+        if (NetManager.isServer && __instance is NetRace race) LegacyRaceXmlNetwork.CancelJoin(race, inputGo);
+    }
+
+    internal static void StartClientRace(NetRace __instance, string xml)
+    {
+        if (__instance.racePoints) return;
+        var raceDocument = new XmlDocument { XmlResolver = null };
+        raceDocument.LoadXml(xml);
         GameObject go = new GameObject();
         __instance.racePoints = go.AddComponent<RaceDirectionPoints>();
         var runtime = go.AddComponent<LegacyOnlineRacePoints>();
         runtime.Owner = __instance;
-        var raceDocument = new XmlDocument();
-        raceDocument.LoadXml(__instance.eventDataXml);
         runtime.AllowNitroPurchase = raceDocument.DocumentElement.GetAttribute("allowNitroPurchase") != "false";
-        __instance.racePoints.LoadXml(__instance.eventDataXml);
+        __instance.racePoints.LoadXml(xml);
         go.name = " Used RacePoints, for NetRace# " + __instance.index;
         __instance.racePoints.Init(__instance.lapsCount);
         __instance.racePoints.LapsCompliteCallBack = delegate
@@ -131,7 +222,6 @@ internal static class RacePatches
                 __instance.racePoints.ActivateFirstPoint();
             }
         });
-        return false;
     }
 
 }

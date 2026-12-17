@@ -27,6 +27,7 @@ namespace LegacyCarBundles
         private readonly Dictionary<string, ResourceLoading.Item> icons = new Dictionary<string, ResourceLoading.Item>(StringComparer.Ordinal);
         private Transform resourceRoot;
         private bool registeringCars;
+        private bool dedicatedServer;
 
         private System.Collections.IEnumerator Start()
         {
@@ -48,23 +49,26 @@ namespace LegacyCarBundles
         private void Awake()
         {
             instance = this;
+            dedicatedServer = LegacyCommandLine.HasServerArg();
             InitLoaderDiagnostics();
             using (var operation = new LoadOperation(this, "startup"))
             {
                 try
                 {
                     operation.Step("texture streaming");
-                    InitTextureStreaming();
+                    if (!dedicatedServer) InitTextureStreaming();
                     var directory = Path.Combine(Paths.GameRootPath, "BigCityLegacy", "vehicles");
                     operation.Step("scan " + directory);
                     Directory.CreateDirectory(directory);
                     var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     try
                     {
-                        disabled.UnionWith(JsonConvert.DeserializeObject<string[]>(PlayerPrefs.GetString("BCL.Vehicles.Disabled", "[]")) ?? new string[0]);
+                        if (!dedicatedServer)
+                            disabled.UnionWith(JsonConvert.DeserializeObject<string[]>(PlayerPrefs.GetString("BCL.Vehicles.Disabled", "[]")) ?? new string[0]);
                     }
                     catch (Exception error) { Logger.LogError("[CarLoader] Cannot read disabled vehicle list; using an empty list.\n" + error); }
-                    string platform = Application.platform == RuntimePlatform.WindowsPlayer ? "win" : Application.platform == RuntimePlatform.OSXPlayer ? "macos" : "linux";
+                    string platform = Path.DirectorySeparatorChar == '\\' ? "win" :
+                        Application.platform == RuntimePlatform.OSXPlayer ? "macos" : "linux";
                     Trace("Platform folder=" + platform + "; disabled=[" + string.Join(", ", disabled.ToArray()) + "]");
                     foreach (var file in Directory.GetFiles(directory, "*.zip").OrderBy(x => x))
                     using (var archiveOperation = new LoadOperation(this, "ZIP " + file))
@@ -72,25 +76,38 @@ namespace LegacyCarBundles
                         try
                         {
                             archiveOperation.Step("open archive");
-                            using (var archive = ZipFile.OpenRead(file))
+                            using (var source = File.OpenRead(file))
+                            using (var archive = new ZipArchive(source, ZipArchiveMode.Read, true))
                             {
                                 var entries = archive.Entries.Where(x => x.FullName.StartsWith(platform + "/", StringComparison.Ordinal) &&
                                     x.FullName.EndsWith(".carbundle", StringComparison.Ordinal) && x.FullName.Split('/').Length == 2).ToArray();
                                 Trace("Entries=" + archive.Entries.Count + "; matching bundles=" + entries.Length);
                                 if (entries.Length == 0) Trace("SKIP: no carbundle for " + platform + "; files=[" + string.Join(", ", archive.Entries.Select(e => e.FullName).ToArray()) + "]");
+                                string archiveCache = null;
                                 foreach (var entry in entries)
                                 {
                                     string id = Path.GetFileNameWithoutExtension(entry.FullName);
                                     if (!CarId.IsMatch(id)) { Trace("SKIP invalid car ID: " + id); continue; }
                                     if (disabled.Contains(id)) { Trace("SKIP disabled: " + id); continue; }
                                     if (packages.ContainsKey(id)) { Trace("SKIP duplicate: " + id); continue; }
-                                    archiveOperation.Step("extract " + entry.FullName + " (" + entry.Length + " bytes)");
-                                    if (entry.Length > 1073741824L) throw new IOException("Vehicle bundle too large");
-                                    string cache = Path.Combine(directory, ".cache", platform, id + ".carbundle");
-                                    Directory.CreateDirectory(Path.GetDirectoryName(cache));
-                                    using (var input = entry.Open()) using (var output = File.Create(cache)) input.CopyTo(output);
-                                    Trace("Extracted to " + cache);
-                                    LoadPackage(cache);
+                                    try
+                                    {
+                                        string bundleFile;
+                                        using (var extraction = new LoadOperation(this, "Archive " + id, id, startup: true))
+                                        {
+                                            if (archiveCache == null)
+                                            {
+                                                extraction.Step("Hash ZIP");
+                                                archiveCache = CarBundleCache.ArchiveDirectory(directory, platform, source);
+                                            }
+                                            extraction.Step("Resolve or extract cached carbundle");
+                                            bundleFile = CarBundleCache.Extract(archiveCache, id, entry);
+                                            extraction.Complete();
+                                        }
+                                        Trace("Bundle cache: " + bundleFile);
+                                        LoadPackage(bundleFile);
+                                    }
+                                    catch (Exception error) { archiveOperation.Fail(error); }
                                 }
                             }
                             archiveOperation.Complete();
@@ -146,7 +163,7 @@ namespace LegacyCarBundles
         private void LoadPackage(string file)
         {
             AssetBundle bundle = null;
-            using (var operation = new LoadOperation(this, "Bundle " + file))
+            using (var operation = new LoadOperation(this, "Bundle " + file, Path.GetFileNameWithoutExtension(file), startup: true))
             {
                 try
                 {
@@ -190,6 +207,9 @@ namespace LegacyCarBundles
                         throw new InvalidDataException("The view prefab is missing its 9.4 LinkResource components.");
                     TraceResourceBindings(prefab, links);
 
+                    // VR Camera is an authoring preview, not a native Cam.Type slot.
+                    foreach (var camera in prefab.GetComponentsInChildren<Camera>(true))
+                        if (camera.name == "VR") DestroyImmediate(camera);
                     operation.Step("collect materials");
                     var carMaterials = prefab.GetComponentsInChildren<Renderer>(true).SelectMany(renderer => renderer.sharedMaterials)
                         .Concat(links.Select(link => link.resource as Material))
@@ -208,9 +228,6 @@ namespace LegacyCarBundles
                         TraceMaterial(asset);
                     }
 
-                    // VR Camera is an authoring preview, not a native Cam.Type slot.
-                    foreach(var camera in prefab.GetComponentsInChildren<Camera>(true))
-                        if(camera.name=="VR") DestroyImmediate(camera);
                     if(material.body.mat && material.body.mat.shader && material.body.mat.shader.name=="Custom/Car/Base")
                     {
                         if(material.body.mat.HasProperty("_Mettalic"))material.body.Mettalic=car.view.menuMettalic=material.body.mat.GetFloat("_Mettalic");
@@ -230,12 +247,17 @@ namespace LegacyCarBundles
                     operation.Step("load preview");
                     var icon = bundle.LoadAsset<Texture2D>("Preview.png");
                     if (!icon) icon = bundle.LoadAsset<Texture2D>("icon");
-
                     if (!icon) icon = LoadIcon(Path.ChangeExtension(file, ".png"));
-
                     Trace("Preview=" + AssetLabel(icon));
                     operation.Step("load nativeBindings");
                     var package = new CarPackage { Bundle = bundle, Car = car, View = view, Links = links, Guid = StableGuid(id), Icon = icon };
+                    var appearance = bundle.LoadAsset<TextAsset>("runtimeAppearance");
+                    if (appearance)
+                    {
+                        try { package.DefaultAppearance = VehicleAppearanceDefaults.Parse(appearance.text); }
+                        catch (Exception error) when (error is InvalidDataException || error is System.Xml.XmlException)
+                        { Logger.LogWarning("Invalid appearance defaults for " + id + ": " + error.Message); }
+                    }
                     var bindingAsset = bundle.LoadAsset<TextAsset>("nativeBindings");
                     if (!bindingAsset) throw new InvalidDataException("Missing native engine and wheel bindings.");
                     package.Bindings = JsonUtility.FromJson<NativeBindings>(bindingAsset.text);
@@ -380,6 +402,7 @@ namespace LegacyCarBundles
             internal string Guid;
             internal LinkResourceFile LoadedView;
             internal NativeBindings Bindings;
+            internal System.Xml.XmlDocument DefaultAppearance;
             internal string WaitReason;
             internal string RegistrationFailure;
         }
@@ -541,7 +564,7 @@ namespace LegacyCarBundles
             private static bool Prefix(string resName, Action<LinkResourceFile> action)
             {
                 if (resName == null || !instance.views.TryGetValue(resName, out var package)) return true;
-                using (var operation = new LoadOperation(instance, "View " + resName))
+                using (var operation = new LoadOperation(instance, "View " + resName, package.Car.prefabName))
                 try
                 {
                     if (!package.LoadedView)
@@ -609,13 +632,15 @@ namespace LegacyCarBundles
                 var car = __instance.GetComponentInParent<CarControl>();
                 if (!car || string.IsNullOrEmpty(car.prefabName) || !instance.packages.ContainsKey(car.prefabName)) return;
                 var renderer = __instance.GetComponent<MeshRenderer>();
+                Material[] materials = null;
                 if (renderer && car.carMaterial && car.carMaterial.body.usedMatreial)
-                    car.carMaterial.CheckSharedMats(renderer);
+                    materials = car.carMaterial.CheckSharedMats(renderer);
                 // The prefab can already be active before the asynchronous mesh load finishes.
                 // Re-run the native registration once its LinkResource/CPU vertices are available.
                 var damage = __instance.GetComponent<CarDamageMesh>();
-                if (!damage && renderer && renderer.sharedMaterials.Any(mat => mat && mat.shader && mat.shader.name == "Custom/Car/Base"))
+                if (!damage && renderer && (materials ?? renderer.sharedMaterials).Any(mat => mat && mat.shader && mat.shader.name == "Custom/Car/Base"))
                     damage = __instance.gameObject.AddComponent<CarDamageMesh>();
+                if (damage && materials != null) damage.sharedMaterials = materials;
                 if (damage && damage.enabled && car.damage && !car.isUsedInMenu)
                 { damage.enabled = false; damage.enabled = true; }
                 var glass = __instance.GetComponent<CustomWindowVisual>();

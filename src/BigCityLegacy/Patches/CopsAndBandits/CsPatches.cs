@@ -9,10 +9,14 @@ internal static class CsPatches
     private static readonly Dictionary<int, int> CsReconnectMoneySnapshot = new Dictionary<int, int>();
 
     [HarmonyPatch(typeof(NetSpawn), "Cmd_GroundUnderSpawnLoadedCanRemoveHold")]
+    [HarmonyPrefix]
+    private static void BeforeReleaseSpawn(NetSpawn __instance, out bool __state) => __state = __instance.nowRespawn;
+
+    [HarmonyPatch(typeof(NetSpawn), "Cmd_GroundUnderSpawnLoadedCanRemoveHold")]
     [HarmonyPostfix]
-    private static void NetSpawn_CmdGroundUnderSpawnLoadedCanRemoveHold_Postfix(NetSpawn __instance)
+    private static void NetSpawn_CmdGroundUnderSpawnLoadedCanRemoveHold_Postfix(NetSpawn __instance, bool __state)
     {
-        if (!NetManager.isServer)
+        if (!NetManager.isServer || !__state || __instance.nowRespawn)
         {
             return;
         }

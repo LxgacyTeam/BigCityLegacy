@@ -100,6 +100,7 @@ internal sealed partial class LegacyPluginManager
             {
                 startup.IsOpen = false;
                 buttonPosition.IsOpen = false;
+                cacheMode.IsOpen = false;
             }
 
             if (settingsWindow.Enabled)
@@ -107,6 +108,7 @@ internal sealed partial class LegacyPluginManager
                 startup.HandlePopupInput();
                 buttonPosition.HandlePopupInput();
                 emulatePlatform.HandlePopupInput();
+                cacheMode.HandlePopupInput();
             }
 
             window.Draw(Draw);
@@ -150,6 +152,7 @@ internal sealed partial class LegacyPluginManager
                 startup.DrawPopup();
                 buttonPosition.DrawPopup();
                 emulatePlatform.DrawPopup();
+                cacheMode.DrawPopup();
             }
 
             tips.Draw();
@@ -172,7 +175,7 @@ internal sealed partial class LegacyPluginManager
         return bounds.height + 5;
     }
 
-    bool HasSidebar => tab == 4 ? transfers.Count > 0 : selected != null || selectedInstalled != null;
+    bool HasSidebar => tab == 4 ? transfers.Count > 0 : loadingDetails || selected != null || selectedInstalled != null;
 
     void Draw(Rect a)
     {
@@ -300,7 +303,8 @@ internal sealed partial class LegacyPluginManager
                 Detail(side);
         }
 
-        LegacyUI.Status(new Rect(a.x, a.yMax - 24, a.width, 24), status);
+        LegacyUI.Status(new Rect(a.x, a.yMax - 24, a.width, 24),
+            loadingDetails ? L("Loading plugin details…", "Загрузка данных плагина…") : status);
     }
 
     void Header(Rect r, bool update)
@@ -399,6 +403,12 @@ internal sealed partial class LegacyPluginManager
 
     void Detail(Rect a)
     {
+        if (loadingDetails)
+        {
+            LegacyUI.Label(new Rect(a.x + 12, a.y + 12, a.width - 24, 32),
+                L("Loading plugin details…", "Загрузка данных плагина…"));
+            return;
+        }
         details.ViewRect = a;
         details.Padding = 0;
         details.ShowHorizontalScrollbar = false;

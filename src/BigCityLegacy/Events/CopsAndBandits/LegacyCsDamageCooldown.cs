@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -16,6 +17,10 @@ internal static class LegacyCsDamageCooldown
     private static readonly Dictionary<Net_CS.CsBasePlayer, int> ClientProtectionUntil =
         new Dictionary<Net_CS.CsBasePlayer, int>();
 
+    private sealed class Protection { internal int Until; }
+    private static readonly ConditionalWeakTable<NetSpawn, Protection> GlobalProtection =
+        new ConditionalWeakTable<NetSpawn, Protection>();
+
     internal static bool ServerEnabled
     {
         get
@@ -26,16 +31,19 @@ internal static class LegacyCsDamageCooldown
 
     internal static void BeginServerProtection(NetSpawn spawn)
     {
-        if (!ServerEnabled || spawn == null || spawn.netInput == null)
+        if (!NetManager.isServer || spawn == null || spawn.netInput == null)
         {
             return;
         }
 
         Net_CS cs = spawn.netInput.curEvent as Net_CS;
-        if (cs == null || cs.state != Net_BaseEvent.CurState.Race)
+        if (!cs || cs.state != Net_BaseEvent.CurState.Race)
         {
+            if (LegacyCommandLine.HasArg("-globalDamageCooldown"))
+                GlobalProtection.GetValue(spawn, _ => new Protection()).Until = unchecked(NetworkTime.ServerTime + DurationMs);
             return;
         }
+        if (!ServerEnabled) return;
 
         Net_CS.CsBasePlayer player = cs.GetPlayerByInput(spawn.netInput) as Net_CS.CsBasePlayer;
         if (player == null || !player.input)
@@ -51,7 +59,7 @@ internal static class LegacyCsDamageCooldown
 
     internal static bool ShouldBlockServerDamage(PlayerControl player, float damage)
     {
-        if (!ServerEnabled || player == null || damage <= 0f)
+        if (!NetManager.isServer || player == null || damage <= 0f)
         {
             return false;
         }
@@ -64,10 +72,14 @@ internal static class LegacyCsDamageCooldown
         }
 
         Net_CS cs = netInput.curEvent as Net_CS;
-        if (cs == null || cs.state != Net_BaseEvent.CurState.Race)
+        if (!cs || cs.state != Net_BaseEvent.CurState.Race)
         {
-            return false;
+            var spawn = netInput.spawn;
+            return LegacyCommandLine.HasArg("-globalDamageCooldown") && spawn &&
+                (spawn.nowRespawn || GlobalProtection.TryGetValue(spawn, out var state) &&
+                    IsBefore(NetworkTime.ServerTime, state.Until));
         }
+        if (!ServerEnabled) return false;
 
         if (netInput.spawn != null && netInput.spawn.nowRespawn)
         {

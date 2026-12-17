@@ -35,9 +35,11 @@ internal static class PluginFileTransaction
         return result;
     }
 
-    internal static void Apply(string root)
+    internal static void Apply(string root) => ApplyAt(root, Path.Combine(root, "BigCityLegacy/plugin-manager"));
+
+    internal static void ApplyAt(string root, string state)
     {
-        string state = Path.Combine(root, "BigCityLegacy/plugin-manager"), plan = Path.Combine(state, "apply.xml"), backup = Path.Combine(state, "rollback");
+        string plan = Path.Combine(state, "apply.xml"), backup = Path.Combine(state, "rollback");
         if (!File.Exists(plan))
         {
             if (!File.Exists(Path.Combine(backup, "prepared")))
@@ -157,6 +159,28 @@ internal static class PluginFileTransaction
             throw;
         }
         Finish(state, plan);
+    }
+
+    internal static void WritePlan(string root, string state, Dictionary<string, string> changes)
+    {
+        string staging = Path.Combine(state, "staging") + Path.DirectorySeparatorChar;
+        var xml = new XmlDocument();
+        var operations = xml.CreateElement("operations");
+        xml.AppendChild(operations);
+        int id = 0;
+        foreach (var change in changes)
+        {
+            var file = xml.CreateElement("file");
+            file.SetAttribute("id", (id++).ToString());
+            file.SetAttribute("path", change.Key);
+            file.SetAttribute("old", Hash(Resolve(root, change.Key)));
+            file.SetAttribute("source", change.Value == null ? "" : change.Value.Substring(staging.Length));
+            file.SetAttribute("sha", change.Value == null ? "" : Hash(change.Value));
+            operations.AppendChild(file);
+        }
+        string temp = Path.Combine(state, "apply.xml.tmp");
+        xml.Save(temp);
+        File.Move(temp, Path.Combine(state, "apply.xml"));
     }
     private static void Finish(string state, string plan)
     {

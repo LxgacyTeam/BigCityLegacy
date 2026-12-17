@@ -35,7 +35,7 @@ internal static class NetConnectAndControlPatches
             return false;
         }
 
-        if (NetManager.isServer && !LegacySyncXmlValidation.Accept(setPlayerXml, false))
+        if (NetManager.isServer && !LegacySyncXmlValidation.AcceptOnServer(setPlayerXml, false))
         {
             LegacyServerAdminService.Disconnect(__instance, true);
             return false;

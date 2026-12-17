@@ -21,6 +21,7 @@ namespace LegacyCarBundles
 
         private void RestoreMaterialShader(Material material, AssetBundle bundle, string usages)
         {
+            bool hasGraphicsDevice = SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
             string source = material.GetTag(VehicleShaderPolicy.SourceTag, false, "");
             if (source == VehicleShaderPolicy.Bundled)
             {
@@ -28,7 +29,7 @@ namespace LegacyCarBundles
                 var shader = material.shader;
                 Trace("Bundled shader reference: expected='" + expected + "'; actual=" + AssetLabel(shader) +
                     "; supported=" + (shader && shader.isSupported) + "; graphics=" + SystemInfo.graphicsDeviceType);
-                if (string.IsNullOrEmpty(expected) || !shader || shader.name != expected || !shader.isSupported)
+                if (string.IsNullOrEmpty(expected) || !shader || shader.name != expected || hasGraphicsDevice && !shader.isSupported)
                     throw new InvalidDataException("Bundled shader is missing or unsupported: '" + expected + "' for material '" + material.name +
                         "' (actual=" + AssetLabel(shader) + ", graphics=" + SystemInfo.graphicsDeviceType + "). Used by: " + usages +
                         ". Rebuild for the target platform/graphics API in Unity 2019.1.8f1 Built-in Render Pipeline.");
@@ -48,7 +49,7 @@ namespace LegacyCarBundles
             if (name == "Custom/Car/Detail") name = "Custom/Diffuse Spec";
             var native = Shader.Find(name);
             Trace("Native Shader.Find('" + name + "'): found=" + !!native + "; supported=" + (native && native.isSupported));
-            if (!native || !native.isSupported)
+            if (!native || hasGraphicsDevice && !native.isSupported)
                 throw new InvalidDataException("Native game shader is unavailable: '" + name + "' for material '" + material.name +
                     "' (found=" + !!native + ", supported=" + (native && native.isSupported) + "). Used by: " + usages +
                     ". Re-export with the current Toolkit to embed non-native shaders.");

@@ -24,13 +24,19 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
     ManagedPlugin selectedInstalled;
     LegacyMarkdownDocument readme;
     Texture2D preview;
-    string status = "", sessionRoot;
+    string status = "";
     bool busy, visible, pendingSource;
     int tab, selectionVersion, category;
     LegacyUIDropdown emulatePlatform = new LegacyUIDropdown(new[] { "Native", "win", "linux", "macos" });
     float progress;
     LegacyPluginMenuRegistration pluginSettings;
-    LegacyUIDropdown startup, buttonPosition;
+    LegacyUIDropdown startup, buttonPosition, cacheMode;
+    LegacyPluginManifestCache manifestCache;
+    Task manifestPreload;
+    System.Threading.CancellationTokenSource preloadCancellation;
+    string catalogRevision;
+    bool loadingDetails;
+    int escapeFrame = -1;
     static string L(string en, string ru) => LegacyLocalizer.Text(en, ru);
     internal static void Initialize(GameObject host)
     {
@@ -66,7 +72,8 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
     {
         queue = new PluginOperations();
         yield return null;
-        if (PluginManagerSettings.Startup || PluginManagerSettings.Notify)
+        if (PluginManagerSettings.Startup || PluginManagerSettings.Notify ||
+            PluginManagerSettings.PreloadManifests && PluginManagerSettings.ManifestCache != 0)
             Run(() => Refresh(false));
     }
 
@@ -76,6 +83,12 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         buttonPosition = new LegacyUIDropdown(new[] { L("Main menu", "Главное меню"), L("Settings", "Настройки") });
         // Popup input is processed before Settings draws; persist selection immediately
         // so the next draw cannot replace the selected value with the old preference.
+        cacheMode = new LegacyUIDropdown(new[] { L("Off", "Выкл"), L("Until game restart", "До перезапуска игры"), L("Persistent", "Постоянное") });
+        cacheMode.SelectionChanged += mode =>
+        {
+            PluginManagerSettings.ManifestCache = mode;
+            ConfigureManifestCache();
+        };
         startup.SelectionChanged += index => PluginManagerSettings.Startup = index == 1;
         buttonPosition.SelectionChanged += index => PluginManagerSettings.Button = index;
         window = new LegacyUIWindow("Plugin Manager", new Rect(), new LegacyUIWindowOptions { Draggable = false, ShowCloseButton = true, BackdropBlur = true, InputBlockMode = LegacyUIInputBlockMode.Window });
@@ -94,6 +107,8 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
     void OnDestroy()
     {
         LegacyRepository.Changed -= SourceChanged;
+        StopManifestPreload();
+        manifestCache?.Dispose();
         CloseBackground();
         if (preview)
             Destroy(preview);
@@ -102,11 +117,16 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
 
     void SourceChanged()
     {
-        sessionRoot = null;
+        StopManifestPreload();
+        manifestCache?.Dispose();
+        manifestCache = null;
+        ++selectionVersion;
+        loadingDetails = false;
+        catalogRevision = null;
         catalog = null;
         repositoryUnavailable = false;
         repository = null;
-        selected = null;
+        ClearDetails();
         pendingSource = busy;
         if (visible && !busy)
             Run(() => Refresh(false));
@@ -125,14 +145,14 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
     private async Task OfferInstall(List<LegacyPluginPolicy.Rule> rules,string server,int generation)
     {
         if (Prepared) { await OfferRestart(); return; }
-        await Refresh(true);
-        if(generation!=requirementGeneration)return;
+        await Refresh(false);
+        if (generation != requirementGeneration || catalog == null || manifestCache == null) return;
         var packages=new List<LegacyPluginManifestInfo>();
         foreach(var rule in rules)
         {
             var entry=catalog.Plugins.FirstOrDefault(e=>string.Equals(e.Guid,rule.Guid,StringComparison.OrdinalIgnoreCase)&&e.Type=="plugin"&&rule.Matches(e.Version)&&Compatible(e.Platforms,e.MinimumBclVersion,e.ApiProtocolVersion));
             if(entry==null)continue;
-            var manifest=await repository.Json<LegacyPluginManifestInfo>(entry.Manifest);manifest.Validate();
+            var manifest = await manifestCache.Get(entry);
             if(manifest.Guid!=entry.Guid||manifest.Version!=entry.Version||manifest.Type!="plugin"||!rule.Matches(manifest.Version)||!Compatible(manifest.Platforms,manifest.MinimumBclVersion,manifest.ApiProtocolVersion))continue;
             packages.Add(manifest);
         }
@@ -172,8 +192,35 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
             settingsWindow.Visible = false;
     }
 
+    internal static bool HandleEscape()
+    {
+        var manager = instance;
+        if (!manager) return false;
+        if (manager.escapeFrame == Time.frameCount) return true;
+        if (!manager.visible || !manager.window.Visible) return false;
+        if (!Input.GetKeyDown(KeyCode.Escape)) return true;
+        manager.escapeFrame = Time.frameCount;
+        if (LegacyDialogUI.ModalVisible || LegacyAlertUI.ModalVisible || LegacyNativeUI.IsCapturing) return true;
+        if (manager.settingsWindow.Visible)
+        {
+            foreach (var dropdown in new[] { manager.startup, manager.buttonPosition, manager.emulatePlatform, manager.cacheMode })
+            {
+                if (!dropdown.IsOpen) continue;
+                dropdown.IsOpen = false;
+                return true;
+            }
+            manager.settingsWindow.Visible = false;
+        }
+        else
+        {
+            manager.window.Visible = false;
+        }
+        return true;
+    }
+
     void Update()
     {
+        if (visible && Input.GetKeyDown(KeyCode.Escape)) HandleEscape();
         if(!busy && serverRequirements!=null)
         {
             var rules=serverRequirements;var server=requirementServer;int generation=requirementGeneration;
@@ -217,6 +264,7 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
 
     async Task Refresh(bool force)
     {
+        status = L("Loading repository…", "Загрузка базы плагинов…");
         PluginRepository repo;
         try { repo = new PluginRepository(); }
         catch
@@ -224,39 +272,112 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
             repositoryUnavailable = catalog == null;
             throw;
         }
-        if (!force && catalog != null && sessionRoot == repo.Root)
-            return;
-        string cache = Path.Combine(PluginOperations.State, "catalog-" + Convert.ToBase64String(System.Security.Cryptography.SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(repo.Root))).Replace("/", "_").Replace("+", "-") + ".json");
+        string cache = Path.Combine(PluginOperations.State, "catalog-" +
+            Convert.ToBase64String(System.Security.Cryptography.SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(repo.Root)))
+                .Replace("/", "_").Replace("+", "-") + ".json");
+        byte[] previous = File.Exists(cache) ? File.ReadAllBytes(cache) : null;
+        if (force)
+        {
+            StopManifestPreload();
+            manifestCache?.Dispose();
+            manifestCache = null;
+            LegacyPluginManifestCache.ClearDisk(repo);
+            ClearDetails();
+        }
+        byte[] bytes;
+        LegacyPluginCatalog data;
         try
         {
-            var data = await repo.Json<LegacyPluginCatalog>("pluginsdb.json");
+            bytes = await repo.Get("pluginsdb.json");
+            data = JsonConvert.DeserializeObject<LegacyPluginCatalog>(Encoding.UTF8.GetString(bytes));
             ValidateCatalog(data);
-            data.Plugins.RemoveAll(x => string.Equals(x.Guid, BigCityLegacyPlugin.PluginGuid, StringComparison.OrdinalIgnoreCase));
-            catalog = data;
-            LegacyFileStorage.WriteTextAtomically(cache, JsonConvert.SerializeObject(data));
+            LegacyFileStorage.WriteTextAtomically(cache, Encoding.UTF8.GetString(bytes));
             status = L("Repository updated", "База обновлена");
+            repositoryUnavailable = false;
         }
         catch
         {
-            if (catalog == null)
+            repositoryUnavailable = true;
+            if (previous == null || force)
             {
-                repositoryUnavailable = true;
-                if (!File.Exists(cache)) throw;
-                var data = JsonConvert.DeserializeObject<LegacyPluginCatalog>(File.ReadAllText(cache));
-                ValidateCatalog(data);
-                data.Plugins.RemoveAll(x => string.Equals(x.Guid, BigCityLegacyPlugin.PluginGuid, StringComparison.OrdinalIgnoreCase));
-                catalog = data;
-                status = L("Using cached repository", "Используется сохранённая база");
-            }
-            else
+                ConfigureManifestCache();
                 throw;
+            }
+            bytes = previous;
+            data = JsonConvert.DeserializeObject<LegacyPluginCatalog>(Encoding.UTF8.GetString(bytes));
+            ValidateCatalog(data);
+            status = L("Using cached repository", "Используется сохранённая база");
         }
 
-        repositoryUnavailable = false;
+        if (pendingSource) return;
+        string revision = LegacyPluginManifestCache.Hash(bytes);
+        bool changed = previous != null && LegacyPluginManifestCache.Hash(previous) != revision;
+        if (changed)
+        {
+            StopManifestPreload();
+            manifestCache?.Dispose();
+            manifestCache = null;
+            LegacyPluginManifestCache.ClearDisk(repo);
+            ClearDetails();
+        }
+
+        data.Plugins.RemoveAll(x => string.Equals(x.Guid, BigCityLegacyPlugin.PluginGuid, StringComparison.OrdinalIgnoreCase));
+        catalog = data;
         repository = repo;
-        sessionRoot = repo.Root;
+        catalogRevision = revision;
+        ConfigureManifestCache();
         if (PluginManagerSettings.Notify && Updates().Any())
             LegacyAlerts.ShowLocalized("Plugin updates are available. Open Plugin Manager.", "Доступны обновления плагинов. Откройте менеджер плагинов.", LegacyAlertDisplay.Hint);
+    }
+
+    void ConfigureManifestCache()
+    {
+        if (repository == null || catalog == null) return;
+        int mode = PluginManagerSettings.ManifestCache;
+        if (manifestCache == null || manifestCache.Mode != mode || manifestCache.Revision != catalogRevision ||
+            manifestCache.Repository.Root != repository.Root ||
+            manifestCache.Repository.Local != repository.Local || manifestCache.Repository.Alternate != repository.Alternate)
+        {
+            StopManifestPreload();
+            manifestCache?.Dispose();
+            manifestCache = new LegacyPluginManifestCache(repository, catalogRevision, mode);
+        }
+
+        if (mode == 0 || !PluginManagerSettings.PreloadManifests)
+        {
+            StopManifestPreload();
+            return;
+        }
+        if (manifestPreload != null) return;
+        var cache = manifestCache;
+        var entries = catalog.Plugins.ToArray();
+        preloadCancellation = new System.Threading.CancellationTokenSource();
+        var token = preloadCancellation.Token;
+        manifestPreload = Task.Run(async () =>
+        {
+            foreach (var entry in entries)
+            {
+                if (token.IsCancellationRequested) break;
+                try
+                {
+                    var manifest = await cache.Get(entry).ConfigureAwait(false);
+                    if (token.IsCancellationRequested) break;
+                    await Task.WhenAll(cache.GetAsset(manifest.Preview, LegacyPluginManifestCache.PreviewLimit),
+                        cache.GetAsset(manifest.ReadmeRu, LegacyPluginManifestCache.ReadmeLimit),
+                        cache.GetAsset(manifest.ReadmeEn, LegacyPluginManifestCache.ReadmeLimit)).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { break; }
+                catch (Exception ex) { BigCityLegacyPlugin.Log?.LogDebug("Manifest preload " + entry.Guid + ": " + ex.Message); }
+            }
+        }, token);
+    }
+
+    void StopManifestPreload()
+    {
+        preloadCancellation?.Cancel();
+        preloadCancellation?.Dispose();
+        preloadCancellation = null;
+        manifestPreload = null;
     }
 
     internal static void ValidateCatalog(LegacyPluginCatalog data)
@@ -334,66 +455,81 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
     }
 
     IEnumerable<LegacyPluginCatalogEntry> CatalogRows() => (catalog?.Plugins ?? new List<LegacyPluginCatalogEntry>()).Where(x => (category == 0 || (category == 2) == (x.Type == "vehicle")) && (PluginManagerSettings.ShowIncompatible || Compatible(x.Platforms, x.MinimumBclVersion, x.ApiProtocolVersion)));
+    void ClearDetails()
+    {
+        selected = null;
+        selectedInstalled = null;
+        readme = null;
+        if (preview) Destroy(preview);
+        preview = null;
+    }
+
     async Task Select(LegacyPluginCatalogEntry entry, ManagedPlugin local = null)
     {
         int ticket = ++selectionVersion;
-        var repo = repository ?? new PluginRepository();
-        var manifest = await repo.Json<LegacyPluginManifestInfo>(entry.Manifest);
-        manifest.Validate();
-        if (manifest.Guid != entry.Guid || manifest.Version != entry.Version || manifest.Type != entry.Type || (manifest.MinimumBclVersion ?? "") != (entry.MinimumBclVersion ?? "") || manifest.FeatureLevel != entry.FeatureLevel || manifest.ApiProtocolVersion != entry.ApiProtocolVersion || manifest.PluginProtocolVersion != entry.PluginProtocolVersion)
-            throw new FormatException("Catalog and manifest disagree.");
-        if (ticket != selectionVersion)
-            return;
-        selected = manifest;
-        selectedInstalled = local;
-        await Description(repo, ticket);
+        ClearDetails();
+        loadingDetails = true;
+        sidebar = true;
+        try
+        {
+            var cache = manifestCache;
+            var manifest = await cache.Get(entry);
+            if (ticket != selectionVersion) return;
+            if (!await LoadDescription(cache.Repository, manifest, ticket, cache)) return;
+            selected = manifest;
+            selectedInstalled = local;
+            status = "";
+        }
+        finally
+        {
+            if (ticket == selectionVersion) loadingDetails = false;
+        }
     }
 
-    async Task Description(PluginRepository repo, int ticket)
+    private async Task<bool> LoadDescription(PluginRepository repo, LegacyPluginManifestInfo manifest, int ticket,
+        LegacyPluginManifestCache cache = null)
     {
-        readme = null;
-        if (preview)
-            Destroy(preview);
-        preview = null;
-        var manifest = selected;
-        string path = LegacyLocalizer.IsRussianLanguage ? manifest.ReadmeRu : manifest.ReadmeEn;
-        if (string.IsNullOrWhiteSpace(path))
-            path = manifest.ReadmeEn ?? manifest.ReadmeRu;
-        if (!string.IsNullOrWhiteSpace(path))
+        bool russian = LegacyLocalizer.IsRussianLanguage;
+        string path = russian ? manifest.ReadmeRu : manifest.ReadmeEn;
+        if (string.IsNullOrWhiteSpace(path)) path = russian ? manifest.ReadmeEn : manifest.ReadmeRu;
+        var textDownload = LoadDetail(repo, cache, path, LegacyPluginManifestCache.ReadmeLimit);
+        var imageDownload = LoadDetail(repo, cache, manifest.Preview, LegacyPluginManifestCache.PreviewLimit);
+        await Task.WhenAll(textDownload, imageDownload);
+        if (ticket != selectionVersion) return false;
+
+        var text = await textDownload;
+        var image = await imageDownload;
+        var description = text == null ? null : LegacyMarkdown.Parse(Encoding.UTF8.GetString(text));
+        Texture2D texture = null;
+        if (image != null)
         {
-            try
+            texture = new Texture2D(2, 2);
+            if (!texture.LoadImage(image) || texture.width > 8192 || texture.height > 8192)
             {
-                var text = Encoding.UTF8.GetString(await repo.Get(path, 1048576));
-                if (ticket == selectionVersion)
-                    readme = LegacyMarkdown.Parse(text);
-            }
-            catch (Exception e)
-            {
-                status = e.Message;
+                Destroy(texture);
+                texture = null;
             }
         }
+        readme = description;
+        preview = texture;
+        return true;
+    }
 
-        if (!string.IsNullOrWhiteSpace(manifest.Preview))
-            try
-            {
-                var bytes = await repo.Get(manifest.Preview, 8388608);
-                if (ticket == selectionVersion)
-                {
-                    var image = new Texture2D(2, 2);
-                    if (image.LoadImage(bytes) && image.width <= 8192 && image.height <= 8192)
-                        preview = image;
-                    else
-                        Destroy(image);
-                }
-            }
-            catch (Exception e)
-            {
-                status = e.Message;
-            }
+    private static async Task<byte[]> LoadDetail(PluginRepository repo, LegacyPluginManifestCache cache, string path, int limit)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try { return await (cache == null ? repo.Get(path, limit) : cache.GetAsset(path, limit)); }
+        catch (Exception e)
+        {
+            BigCityLegacyPlugin.Log?.LogWarning("Plugin details " + path + ": " + e.Message);
+            return null;
+        }
     }
 
     void Local(ManagedPlugin item)
     {
+        ++selectionVersion;
+        loadingDetails = false;
         selectedInstalled = item;
         selected = item.Manifest;
         readme = null;
@@ -410,28 +546,39 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         if (preview)
             Destroy(preview);
         preview = null;
-        ++selectionVersion;
         if (selected != null)
         {
-            string localReadme = item.Path + (LegacyLocalizer.IsRussianLanguage ? ".readme-ru.md" : ".readme-en.md");
+            string localReadme = PluginManagerMetadata.Existing(item.Path,
+                LegacyLocalizer.IsRussianLanguage ? ".readme-ru.md" : ".readme-en.md");
             if (!File.Exists(localReadme))
-                localReadme = item.Path + ".readme-en.md";
-            if (File.Exists(localReadme) && new FileInfo(localReadme).Length <= 1048576)
-            {
+                localReadme = PluginManagerMetadata.Existing(item.Path, ".readme-en.md");
+            if (!File.Exists(localReadme))
+                localReadme = PluginManagerMetadata.Existing(item.Path, ".readme-ru.md");
+            bool hasReadme = File.Exists(localReadme) && new FileInfo(localReadme).Length <= LegacyPluginManifestCache.ReadmeLimit;
+            string image = PluginManagerMetadata.Existing(item.Path, PluginManagerMetadata.Preview);
+            bool hasPreview = File.Exists(image) && new FileInfo(image).Length <= LegacyPluginManifestCache.PreviewLimit;
+            if (hasReadme)
                 readme = LegacyMarkdown.Parse(File.ReadAllText(localReadme));
-                string image = item.Path + ".preview.png";
-                if (File.Exists(image) && new FileInfo(image).Length <= 8388608)
+            if (hasPreview)
+            {
+                preview = new Texture2D(2, 2);
+                if (!preview.LoadImage(File.ReadAllBytes(image)))
                 {
-                    preview = new Texture2D(2, 2);
-                    if (!preview.LoadImage(File.ReadAllBytes(image)))
-                    {
-                        Destroy(preview);
-                        preview = null;
-                    }
+                    Destroy(preview);
+                    preview = null;
                 }
             }
-            else
-                Run(() => Description(repository ?? new PluginRepository(), selectionVersion));
+            if (!hasReadme && !hasPreview && !busy)
+            {
+                var manifest = selected;
+                int ticket = selectionVersion;
+                loadingDetails = true;
+                Run(async () =>
+                {
+                    try { await LoadDescription(repository ?? new PluginRepository(), manifest, ticket); }
+                    finally { if (ticket == selectionVersion) loadingDetails = false; }
+                });
+            }
         }
     }
 
@@ -528,6 +675,7 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         }
 
         transfers.Clear();
+        if (queue.Items.Any(op => op.Kind == "install")) sidebar = true;
         while (queue.Items.Count > 0)
         {
             try
@@ -596,6 +744,21 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         startup.SelectedIndex = PluginManagerSettings.Startup ? 1 : 0;
         startup.Draw(new Rect(a.x + 310, y, Mathf.Max(160, a.width - 310), 28));
         y += 36;
+        LegacyUI.Label(new Rect(a.x, y, 300, 28), L("Manifest cache", "Кэш манифестов"));
+        cacheMode.SelectedIndex = PluginManagerSettings.ManifestCache;
+        cacheMode.Draw(new Rect(a.x + 310, y, Mathf.Max(160, a.width - 310), 28));
+        y += 36;
+        using (LegacyUI.DisabledScope(PluginManagerSettings.ManifestCache == 0))
+        {
+            bool old = PluginManagerSettings.PreloadManifests;
+            bool preload = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), old, L("Preload manifests", "Предзагружать манифесты"));
+            if (preload != old)
+            {
+                PluginManagerSettings.PreloadManifests = preload;
+                ConfigureManifestCache();
+            }
+        }
+        y += 34;
         PluginManagerSettings.ShowIncompatible = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), PluginManagerSettings.ShowIncompatible, L("Show incompatible plugins", "Отображать несовместимые плагины"));
         y += 34;
         PluginManagerSettings.Notify = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), PluginManagerSettings.Notify, L("Notify about updates", "Уведомлять об обновлениях"));

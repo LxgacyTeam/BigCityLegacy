@@ -55,6 +55,7 @@ internal static class LegacyPatchManager
         PatchClass(typeof(ServerNetworkBufferPatches));
         PatchClass(typeof(ServerReliableSendPatches));
         PatchClass(typeof(RacePatches));
+        PatchClass(typeof(VehicleNetworkDiagnostics));
         PatchClass(typeof(OnlineRacePatches));
         PatchClass(typeof(RaceNitroPatches));
         PatchClass(typeof(CombatRacePatches));

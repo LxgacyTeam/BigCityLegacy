@@ -10,7 +10,7 @@ namespace LegacyCarBundles
         private const string DefaultFallback = "BMW_X5";
         private const string ModelAttribute = "BclBundleCar";
 
-        private static string ReadModel(string xml)
+        internal static string ReadModel(string xml)
         {
             if (string.IsNullOrEmpty(xml) || xml.IndexOf(ModelAttribute, StringComparison.Ordinal) < 0) return null;
             try
@@ -47,9 +47,9 @@ namespace LegacyCarBundles
             return !instance.packages.ContainsKey(id) && cars.GetByName(id) != null ? id : DefaultFallback;
         }
 
-        private static void PrepareDelivery(ref string name, ref string xml)
+        internal static void PrepareDelivery(ref string name, ref string xml)
         {
-            if (string.IsNullOrEmpty(name) || !instance.packages.TryGetValue(name, out var package)) return;
+            if (!instance || string.IsNullOrEmpty(name) || !instance.packages.TryGetValue(name, out var package)) return;
             var cars = ControlArray.byType(ControlArray.Type.Car);
             if (!cars || cars.GetByName(name)?.control != package.Car) return;
             xml = WithModel(xml, package.Car.prefabName);
@@ -74,7 +74,23 @@ namespace LegacyCarBundles
             private static void Prefix(ref string __1, ref string __2) => PrepareDelivery(ref __1, ref __2);
         }
 
-        // Keep the replicated name stock. Only the local traffic-pool lookup uses the bundle.
+        private bool TryGetNetworkPackage(ControlArray cars, string id, out CarPackage package)
+        {
+            if (!packages.TryGetValue(id, out package)) return false;
+            if (cars.GetByName(id)?.control != package.Car) RegisterCars();
+            return cars.GetByName(id)?.control == package.Car;
+        }
+
+        internal static bool UsesServerFallback(string xml, out string model)
+        {
+            model = ReadModel(xml);
+            if (string.IsNullOrEmpty(model) || !CarId.IsMatch(model)) return false;
+            var cars = ControlArray.byType(ControlArray.Type.Car);
+            return !instance || !cars || !instance.TryGetNetworkPackage(cars, model, out _);
+        }
+
+        // The wire carries a stock name for peers without the bundle.
+        // A registered bundle takes precedence over that name on either side.
         [HarmonyPatch(typeof(ControlArray), "GetOrCreateByName")]
         private static class NetworkModelPatch
         {
@@ -82,8 +98,7 @@ namespace LegacyCarBundles
             {
                 if (!__1 || __instance != ControlArray.byType(ControlArray.Type.Car)) return;
                 var id = ReadModel(__1.xmlData);
-                if (string.IsNullOrEmpty(id) || !instance.packages.TryGetValue(id, out var package)) return;
-                if (NativeFallback(package, __instance) == __0 && __instance.GetByName(id)?.control == package.Car)
+                if (!string.IsNullOrEmpty(id) && instance && instance.TryGetNetworkPackage(__instance, id, out var package))
                     __0 = package.Car.prefabName;
             }
         }
@@ -97,12 +112,14 @@ namespace LegacyCarBundles
                 yield return AccessTools.Method(typeof(NetControl), "SetXmlDataServer");
             }
 
-            private static void Prefix(NetControl __instance, ref string __0)
-            {
-                var id = ReadModel(__instance.xmlData);
-                if (!string.IsNullOrEmpty(id) && CarId.IsMatch(id) && ReadModel(__0) != id)
-                    __0 = WithModel(__0, id);
-            }
+            private static void Prefix(NetControl __instance, ref string __0) => PreserveNetworkModel(__instance, ref __0);
+        }
+
+        internal static void PreserveNetworkModel(NetControl car, ref string xml)
+        {
+            var id = ReadModel(car.xmlData);
+            if (!string.IsNullOrEmpty(id) && CarId.IsMatch(id) && ReadModel(xml) != id)
+                xml = WithModel(xml, id);
         }
     }
 }

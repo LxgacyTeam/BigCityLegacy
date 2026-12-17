@@ -82,6 +82,8 @@ internal static class LegacyCarXmlNetwork
     {
         if (NetworkServer.active) return false;
         if (car && !(car.control is CarControl)) return false;
+        if (!car) LegacyCarBundles.Plugin.PrepareDelivery(ref file, ref xml);
+        else LegacyCarBundles.Plugin.PreserveNetworkModel(car, ref xml);
         bool large = LegacyCarXmlCodec.IsLarge(xml);
         // Small edits must not overtake a preceding large edit of the same car.
         if (!large && (client.Sending == null && uploads.Count == 0 || !capable)) return false;
@@ -269,7 +271,7 @@ internal static class LegacyCarXmlNetwork
         string full = LegacyCarXmlCodec.Unpack(transfer.Bytes, transfer.Token);
         if (input)
         {
-            if (!LegacySyncXmlValidation.Accept(full,true)) throw new InvalidDataException("Invalid car customization XML.");
+            if (!LegacySyncXmlValidation.AcceptOnServer(full,true)) throw new InvalidDataException("Invalid car customization XML.");
             LegacyServerVinylLimit.Validate(full);
             string token;
             string wire = LegacyCarXmlCodec.MakeWire(full, out token);

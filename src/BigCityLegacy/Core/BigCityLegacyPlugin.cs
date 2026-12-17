@@ -54,6 +54,7 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
                 LegacyCommandLine.UpdateFromArgs();
                 LegacyOnlineProtocol.Apply();
                 _serverProcess = LegacyCommandLine.HasServerArg();
+                VehicleNetworkDiagnostics.Enabled = LegacyCommandLine.HasArg("-carNetworkDiagnostics");
                 LegacyCsDiagnostics.Initialize();
                 LegacyPluginApiHost.CreateInternal(this);
                 LegacyNativeUINetwork.Initialize();
@@ -71,10 +72,11 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
                 LegacyServerShutdown.Initialize();
                 LegacyPerformanceMonitor.Ensure(gameObject);
 
+                LegacyCarBundles.Plugin.Initialize(gameObject);
+
                 // Do not instantiate/register client-only systems on a dedicated server.
                 if (!_serverProcess)
                 {
-                    LegacyCarBundles.Plugin.Initialize(gameObject);
                     LegacyRuntimeStamp.Begin();
                     LegacyClientUI.Initialize(gameObject);
                     LegacyClientThread.Initialize();
@@ -116,6 +118,7 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
         LegacyPluginApiHost.Tick();
         LegacyNativeUINetwork.Tick();
         LegacyPluginNetwork.Tick();
+        LegacyRaceXmlNetwork.Tick();
         if (!_serverProcess) { LegacyWelcomeClient.Tick(); LegacyPlayerProperties.TickClient(); }
         LegacyCsDiagnostics.Tick();
         if (_serverProcess)

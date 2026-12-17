@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using BepInEx.Configuration;
+using BigCityLegacy.Api;
 using UnityEngine;
 
 namespace LegacyCarBundles
@@ -14,7 +15,8 @@ namespace LegacyCarBundles
         private LoadOperation currentOperation;
         private bool forwardingUnityLog;
         private readonly HashSet<string> reportedRuntimeFailures = new HashSet<string>();
-        private bool DiagnosticsEnabled => diagnosticsFromCommandLine || (loaderDiagnostics != null && loaderDiagnostics.Value);
+        private bool DiagnosticsEnabled => diagnosticsFromCommandLine || VehicleNetworkDiagnostics.Enabled ||
+            (loaderDiagnostics != null && loaderDiagnostics.Value);
 
         private void InitLoaderDiagnostics()
         {
@@ -59,18 +61,45 @@ namespace LegacyCarBundles
             private readonly LoadOperation previous;
             private readonly Stopwatch timer = Stopwatch.StartNew();
             private readonly string subject;
+            private readonly string model;
+            private readonly int frame, trace, depth;
+            private long started;
             private string stage = "begin";
             internal string Context => subject + " / " + stage;
-            internal LoadOperation(Plugin owner, string subject)
+            internal LoadOperation(Plugin owner, string subject, string model = null, bool startup = false)
             {
                 this.owner = owner; this.subject = subject; previous = owner.currentOperation;
                 owner.currentOperation = this;
+                if (model != null && (startup || VehicleTimings.RecordRuntime))
+                {
+                    this.model = model;
+                    frame = Time.frameCount;
+                    depth = previous?.model != null ? previous.depth + 1 : 0;
+                    trace = previous?.model == model ? previous.trace : VehicleTimings.NewTrace();
+                    started = Stopwatch.GetTimestamp();
+                }
                 owner.Trace("BEGIN");
             }
-            internal void Step(string next) { stage = next; owner.Trace("STEP (" + timer.ElapsedMilliseconds + " ms)"); }
+            internal void Step(string next)
+            {
+                Record();
+                stage = next;
+                if (owner.DiagnosticsEnabled) owner.Trace("STEP (" + timer.ElapsedMilliseconds + " ms)");
+                if (model != null) started = Stopwatch.GetTimestamp();
+            }
             internal void Fail(Exception error) { owner.Logger.LogError("[CarLoader] " + Context + " FAILED after " + timer.ElapsedMilliseconds + " ms\n" + error); }
-            internal void Complete() { stage = "complete"; owner.Trace("SUCCESS after " + timer.ElapsedMilliseconds + " ms"); }
-            public void Dispose() { owner.currentOperation = previous; }
+            internal void Complete()
+            {
+                Record();
+                stage = "complete";
+                if (owner.DiagnosticsEnabled) owner.Trace("SUCCESS after " + timer.ElapsedMilliseconds + " ms");
+            }
+            private void Record()
+            {
+                if (model == null || stage == "begin" || stage == "complete") return;
+                VehicleTimings.Record(model, stage, frame, started, 0, depth, trace);
+            }
+            public void Dispose() { Record(); owner.currentOperation = previous; }
         }
 
         private static string ObjectPath(Transform node)

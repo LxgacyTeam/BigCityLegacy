@@ -45,6 +45,7 @@ internal static class ReleaseGameplayPatches
     [HarmonyPatch(typeof(Nuligine), "UpEsc"), HarmonyPrefix]
     private static bool FreeCameraMenu(Nuligine __instance)
     {
+        if (LegacyPluginManager.HandleEscape()) return false;
         if(LegacyQuickMap.Visible) {if(Input.GetKeyDown(KeyCode.Escape))LegacyQuickMap.Close();return false;}
         if (!FlyCamera.me) return true;
         if ((Input.GetKeyDown(KeyCode.Escape)||JoyStick.GetKeyDown(JoyStick.But.Start)) && MenuSettingBut.waitBut == null && !LegacyDialogUI.ModalVisible)

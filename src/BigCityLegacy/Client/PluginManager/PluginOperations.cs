@@ -3,7 +3,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Collections.Generic;
 using System.Linq;
-using System.Xml;
 using System.Threading.Tasks;
 using System.Threading;
 using BepInEx;
@@ -166,6 +165,7 @@ internal sealed class PluginOperations
             if (op.Guid == BigCityLegacyPlugin.PluginGuid)
                 throw new IOException("BCL is protected.");
             cancellation.ThrowIfCancellationRequested();
+            if (op.Kind == "install") progress?.Invoke(op.Guid, 0, 0);
             if (op.Manifest?.IsVehicle == true || op.Installed?.IsVehicle == true)
             {
                 await VehiclePackages.Prepare(op, platform, staging, changes, progress, cancellation);
@@ -228,7 +228,8 @@ internal sealed class PluginOperations
                     }
                 }
 
-                string metadata = primary + ".manifest.json", receipt = primary + ".manager.json";
+                string metadata = PluginManagerMetadata.Relative(primary, PluginManagerMetadata.Manifest);
+                string receipt = PluginManagerMetadata.Relative(primary, PluginManagerMetadata.Receipt);
                 var managed = new ManagedPlugin
                 {
                     Guid = op.Guid,
@@ -247,8 +248,9 @@ internal sealed class PluginOperations
                         var image = await repo.Get(op.Manifest.Preview, 8388608, null, cancellation);
                         string img = Path.Combine(staging, op.Guid + ".preview");
                         File.WriteAllBytes(img, image);
-                        files.Add(primary + ".preview.png", img);
-                        managed.Files.Add(primary + ".preview.png");
+                        string target = PluginManagerMetadata.Relative(primary, PluginManagerMetadata.Preview);
+                        files.Add(target, img);
+                        managed.Files.Add(target);
                     }
                     catch (OperationCanceledException)
                     {
@@ -275,7 +277,7 @@ internal sealed class PluginOperations
                         var content = await repo.Get(readme, 1048576, null, cancellation);
                         string copy = Path.Combine(staging, op.Guid + ".readme-" + language);
                         File.WriteAllBytes(copy, content);
-                        string target = primary + ".readme-" + language + ".md";
+                        string target = PluginManagerMetadata.Relative(primary, ".readme-" + language + ".md");
                         files.Add(target, copy);
                         managed.Files.Add(target);
                     }
@@ -343,7 +345,10 @@ internal sealed class PluginOperations
                     old.Files = targetFiles;
                     old.Disabled = op.Kind == "disable";
                     old.Path = Path.Combine(Paths.GameRootPath, primary);
-                    string receipt = primary + ".manager.json";
+                    string receipt = PluginManagerMetadata.Relative(primary, PluginManagerMetadata.Receipt);
+                    string legacyReceipt = primary + PluginManagerMetadata.Receipt;
+                    old.Files.Remove(legacyReceipt);
+                    changes.Remove(legacyReceipt);
                     if (!old.Files.Contains(receipt))
                         old.Files.Add(receipt);
                     string copy = Path.Combine(staging, System.Guid.NewGuid().ToString("N"));
@@ -359,23 +364,6 @@ internal sealed class PluginOperations
         string rollback = Path.Combine(State, "rollback");
         if (Directory.Exists(rollback))
             Directory.Delete(rollback, true);
-        var xml = new XmlDocument();
-        var root = xml.CreateElement("operations");
-        xml.AppendChild(root);
-        int id = 0;
-        foreach (var f in changes)
-        {
-            var e = xml.CreateElement("file");
-            e.SetAttribute("id", (id++).ToString());
-            e.SetAttribute("path", f.Key);
-            e.SetAttribute("old", PluginFileTransaction.Hash(PluginFileTransaction.Resolve(Paths.GameRootPath, f.Key)));
-            e.SetAttribute("source", f.Value == null ? "" : f.Value.Substring(Path.Combine(State, "staging").Length + 1));
-            e.SetAttribute("sha", f.Value == null ? "" : PluginFileTransaction.Hash(f.Value));
-            root.AppendChild(e);
-        }
-
-        string temp = Path.Combine(State, "apply.xml.tmp");
-        xml.Save(temp);
-        File.Move(temp, Path.Combine(State, "apply.xml"));
+        PluginFileTransaction.WritePlan(Paths.GameRootPath, State, changes);
     }
 }

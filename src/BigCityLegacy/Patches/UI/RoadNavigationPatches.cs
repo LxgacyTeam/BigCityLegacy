@@ -1,6 +1,7 @@
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.UI;
 
 [HarmonyPatch]
 internal static class RoadNavigationPatches
@@ -11,7 +12,13 @@ internal static class RoadNavigationPatches
         RenderTexture ___renderTexure)
     {
         var marker = MiniMap_Icon.globalUserPoint;
-        if (!___curControl || !marker || !marker.isActiveAndEnabled)
+        bool hasDestination = LegacyPluginMapMarker.TryGetRoute(out var destination);
+        if (!hasDestination && marker && marker.isActiveAndEnabled)
+        {
+            destination = marker.position;
+            hasDestination = true;
+        }
+        if (!___curControl || !hasDestination)
         {
             LegacyRoadNavigation.Clear();
             return;
@@ -20,8 +27,14 @@ internal static class RoadNavigationPatches
         if (__instance.useCamera && ___renderTexure && ___renderTexure.height > 0)
         {
             LegacyRoadNavigation.Draw(__instance, ___buff, ___renderTexure.height,
-                ___curControl.body_pos, marker.transform.position);
+                ___curControl.body_pos, destination);
         }
+    }
+
+    [HarmonyPatch(typeof(MiniMap_Icon), "SetImg"), HarmonyPostfix]
+    private static void DrawMarkerLabel(MiniMap_Icon __instance, bool isMiniMap, Image setImg)
+    {
+        if (isMiniMap) LegacyPluginMapMarker.SetLabel(__instance, setImg);
     }
 
     [HarmonyPatch(typeof(MiniMap_Render), "OnDestroy")]

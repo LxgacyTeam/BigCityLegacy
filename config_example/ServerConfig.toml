@@ -1,4 +1,4 @@
-﻿# BigCityLegacy server configuration. CLI arguments override these values.
+# BigCityLegacy server configuration. CLI arguments override these values.
 # Keys match launch options without the leading '-'.
 
 [server]
@@ -16,6 +16,12 @@ disconnectedKickTimeout = "30s"
 noChatEvents = false
 noKillChat = false
 noCsDamageCooldown = false
+# Apply the same respawn protection outside CS/CS_Sur.
+globalDamageCooldown = false
+# Skip the PlayerXml/CarXml schema check. Transport and vinyl limits still apply.
+noXmlValidation = false
+# Logs bundle selection, network authority, seat changes and physics samples.
+carNetworkDiagnostics = false
 useVanillaRespawn = false
 requireFingerprint = false
 

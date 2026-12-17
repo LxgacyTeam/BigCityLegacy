@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml;
+using BigCityLegacy;
 using HarmonyLib;
 using UnityEngine.Networking;
 
@@ -11,13 +12,18 @@ internal static class LegacySyncXmlValidation
     private static readonly HashSet<string> CarSections = new HashSet<string>(StringComparer.Ordinal) {
         "CarMaterial", "CarPaint", "ExtendedCarTuning", "EnhancedBodyPaint", "EnhancedGlassPaint", "EnhancedPolicePaint",
         "EnhancedRimPaint", "EnhancedRimSizes", "EnhancedWheelModels", "EnhancedPlates", "EnhancedBodyParts", "BCLPluginData" };
+    internal static bool AcceptOnServer(string xml, bool car) =>
+        LegacyCommandLine.HasArg("-noXmlValidation") || Accept(xml, car);
+
     internal static bool Accept(string xml, bool car)
     {
         // Native clients send an empty string when no customization has been saved yet.
         if (string.IsNullOrEmpty(xml)) return true;
-        if (xml.Length > (car ? LegacyCarXmlCodec.MaxBytes : 30000)) return false;
+        int limit = car ? LegacyCarXmlCodec.MaxBytes : 30000;
+        if (xml.Length > limit) return false;
         try
         {
+            if (LegacyCarXmlCodec.Utf8.GetByteCount(xml) > limit) return false;
             var document = new XmlDocument { XmlResolver=null };
             using(var reader=XmlReader.Create(new StringReader(xml),new XmlReaderSettings {
                 DtdProcessing=DtdProcessing.Prohibit, XmlResolver=null, MaxCharactersInDocument=car?LegacyCarXmlCodec.MaxBytes:30000 })) document.Load(reader);
@@ -26,9 +32,10 @@ internal static class LegacySyncXmlValidation
             int nodes=0;
             foreach(XmlNode top in document.ChildNodes)
                 if(top!=root && top.NodeType!=XmlNodeType.XmlDeclaration && top.NodeType!=XmlNodeType.Whitespace)return false;
+            if (car) SvgVinylXml.ReadAssets(root);
             return Check(root,car,0,ref nodes);
         }
-        catch(Exception e) when(e is XmlException || e is FormatException || e is ArgumentException) { return false; }
+        catch(Exception e) when(e is XmlException || e is InvalidDataException || e is FormatException || e is ArgumentException) { return false; }
     }
     private static bool Check(XmlElement element,bool car,int depth,ref int nodes)
     {
@@ -46,20 +53,30 @@ internal static class LegacySyncXmlValidation
         else
         {
             if(depth==0 && element.Attributes.Cast<XmlAttribute>().Any(a=>!new[]{"Name","EngineSel","DriveSel","BclBundleCar",LegacyCarXmlCodec.Marker}.Contains(a.Name)))return false;
+            if (depth == 1 && element.Name == SvgVinylXml.Node) return true; // Validated by ReadAssets.
             if(depth==1 && !CarSections.Contains(element.Name))return false;
             if(depth>1)
             {
                 string parent=element.ParentNode.Name;
                 if(parent=="CarMaterial" && element.Name!="Body" && element.Name!="Wheels" || parent=="CarPaint"&&element.Name!="Items" || parent=="Items"&&element.Name!="Item")return false;
-                if(!new[]{"Body","Wheels","Items","Item","Part","Front","Rear","Left","Right","Groups","Group"}.Contains(element.Name))return false;
+                if(!new[]{"Body","Wheels","Items","Item","Part","Front","Rear","Left","Right","Groups","Group","Inner","Outer","front","rear"}.Contains(element.Name))return false;
                 if(element.Name=="Item" || parent=="CarMaterial")
                 {
                     if(element.ChildNodes.Cast<XmlNode>().Any(n=>n.NodeType!=XmlNodeType.Whitespace))return false;
-                    var allowed=element.Name=="Item"?new[]{"pos","rot","size_y","acpect","depth","color","sprite.name"}:new[]{"Mettalic","Gloss","Color"};
+                    var allowed=element.Name=="Item"?new[]{"pos","rot","size_y","acpect","depth","color","sprite.name","ect.symmetry","ect.text","ect.font","ect.style"}:new[]{"Mettalic","Gloss","Color"};
                     if(element.Attributes.Cast<XmlAttribute>().Any(a=>!allowed.Contains(a.Name)))return false;
                     foreach(XmlAttribute attr in element.Attributes)
                     {
-                        if(attr.Name=="sprite.name")continue;
+                        if (attr.Name == "sprite.name" || attr.Name == "ect.text") continue;
+                        if (attr.Name.StartsWith("ect.", StringComparison.Ordinal))
+                        {
+                            if (attr.Name == "ect.symmetry")
+                            {
+                                if (attr.Value != "0" && attr.Value != "1" && !bool.TryParse(attr.Value, out _)) return false;
+                            }
+                            else if (!int.TryParse(attr.Value, out _)) return false;
+                            continue;
+                        }
                         var values=attr.Value.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
                         int count=attr.Name=="pos"||attr.Name=="rot"?3:attr.Name=="Color"||attr.Name=="color"?4:1;
                         if(values.Length!=count)return false;
@@ -97,7 +114,11 @@ internal static class SyncXmlValidationPatches
 {
     [HarmonyPatch(typeof(NetControl), "SetXmlDataServer"), HarmonyPrefix, HarmonyPriority(Priority.First)]
     private static bool State(NetControl __instance,string setXmlData)
-        => !NetworkServer.active || LegacySyncXmlValidation.Accept(setXmlData,__instance.objName!="Male");
+        => !NetworkServer.active || LegacySyncXmlValidation.AcceptOnServer(setXmlData,__instance.objName!="Male");
     [HarmonyPatch(typeof(NetInputControl), "Cmd_DeliveryCar"), HarmonyPrefix, HarmonyPriority(Priority.First)]
-    private static bool Delivery(string xmlData) => !NetworkServer.active || LegacySyncXmlValidation.Accept(xmlData,true);
+    private static bool Delivery(string xmlData) => !NetworkServer.active || LegacySyncXmlValidation.AcceptOnServer(xmlData,true);
+
+    [HarmonyPatch(typeof(Net_BaseLobby_Cmds), "Cmd_SetSelectCar"), HarmonyPrefix, HarmonyPriority(Priority.First)]
+    private static bool RaceSelection(string xmlCar) => !NetworkServer.active ||
+        LegacySyncXmlValidation.AcceptOnServer(xmlCar, true) && LegacyServerVinylLimit.Accept(xmlCar);
 }
