@@ -28,6 +28,7 @@ pluginsdb.json
   "version": "1.0.0",
   "author": "Author",
   "minimumBclVersion": "1.5.0",
+  "dependencies": ["com.example.library"],
   "featureLevel": "ClientOptional",
   "apiProtocolVersion": 1,
   "pluginProtocolVersion": 7,
@@ -53,6 +54,7 @@ pluginsdb.json
 | website | Ссылка на страницу проекта. |
 | readmeRu / readmeEn / preview | URL описаний и изображения. |
 | platforms | ["universal"] для плагина либо непустое подмножество win/linux/macos без повторов. Vehicle требует явные платформы. |
+| dependencies | Необязательный массив GUID из атрибутов BepInPlugin. Менеджер добавляет отсутствующие зависимости из репозитория в ту же очередь установки. |
 | github / codeberg | Объекты ссылок universal, win, linux, macos. Основная ссылка обязательна для каждой заявленной платформы, альтернативная необязательна. |
 | minimumBclVersion | Минимальная версия продукта BCL для установки, необязательная. |
 | featureLevel / apiProtocolVersion / pluginProtocolVersion | Декларация API для менеджера; сверяется с индексом. Не заменяет атрибут в коде. |

@@ -15,7 +15,7 @@ internal static class LegacyPluginNetwork
     {
         internal NetConnect Connect;
         internal List<LegacyPluginRecord> Plugins;
-        internal bool Capable, ManagerInstall, Accepted, Welcomed, Closing;
+        internal bool Capable, ManagerInstall, ChatLength, Accepted, Welcomed, Closing;
         internal string BclVersion;
         internal uint CloseId;
         internal float Deadline;
@@ -30,7 +30,13 @@ internal static class LegacyPluginNetwork
         if (LegacyAdmissionConfig.Enabled) NetworkServer.RegisterHandler(MessageId, ReceiveServer);
     }
     internal static void StopServer() { peers.Clear(); LegacyConnectionStamp.Clear(); }
-    internal static void StartClient(NetworkClient client) { LegacyWelcomeClient.Clear(); LegacyPluginControlClient.NewConnection(); client.RegisterHandler(MessageId, ReceiveClient); }
+    internal static void StartClient(NetworkClient client)
+    {
+        LegacyWelcomeClient.Clear();
+        LegacyPluginControlClient.NewConnection();
+        ServerPolishPatches.SetClientChatLimit(0);
+        client.RegisterHandler(MessageId, ReceiveClient);
+    }
     internal static void Forget(NetworkConnection connection) { if (connection != null) peers.Remove(connection); LegacyConnectionStamp.Forget(connection); }
 
     internal static bool Attach(ref string xml)
@@ -72,7 +78,12 @@ internal static class LegacyPluginNetwork
             if (LegacyServerAdminService.TryRejectBannedConnection(connect, guid, nickname)) return false;
             // Policy/alerts can be disabled independently from transport. Ignore invalid optional
             // metadata here; never grant a transport session from an unvalidated report.
-            try { var plugins = LegacyPluginManifest.Extract(ref xml, out _, out _, out var protocol); LegacyPluginTransport.Admit(connect, plugins, protocol); }
+            try
+            {
+                var plugins = LegacyPluginManifest.Extract(ref xml, out _, out _, out var protocol, out _, out var chatLength);
+                LegacyPluginTransport.Admit(connect, plugins, protocol);
+                if (chatLength) SendChatLimit(connect.conn);
+            }
             catch (Exception ex) { Debug.LogWarning("[BCL API] Optional capability report ignored: " + ex.Message); }
             return true;
         }
@@ -80,7 +91,7 @@ internal static class LegacyPluginNetwork
         if (peers.TryGetValue(connect.conn, out previous) && (previous.Closing || previous.Accepted)) return false;
         var peer = new Peer { Connect = connect }; peers[connect.conn] = peer;
         string invalid = null; bool advertised = false; int transportProtocol = 0;
-        try { peer.Plugins = LegacyPluginManifest.Extract(ref xml, out advertised, out peer.BclVersion, out transportProtocol, out peer.ManagerInstall); }
+        try { peer.Plugins = LegacyPluginManifest.Extract(ref xml, out advertised, out peer.BclVersion, out transportProtocol, out peer.ManagerInstall, out peer.ChatLength); }
         catch (Exception ex) { invalid = ex.Message; }
         peer.Capable = advertised;
         LegacyPlayersLog.Record(connect, guid, nickname, peer.Plugins, peer.BclVersion, invalid != null ? "invalid" : advertised ? "reported" : "notReported");
@@ -122,14 +133,26 @@ internal static class LegacyPluginNetwork
         }
         peer.Accepted = true;
         LegacyPluginTransport.Admit(connect, peer.Plugins, transportProtocol);
+        if (peer.ChatLength) SendChatLimit(connect.conn);
         Debug.Log("[BCL plugins] BCL version from '" + nickname + "': " + (peer.BclVersion ?? "not reported"));
         Debug.Log("[BCL plugins] Accepted '" + nickname + "': " + (peer.Plugins == null ? "no manifest (allowed by policy)" : peer.Plugins.Count + " plugins"));
         return true;
     }
+
+    private static void SendChatLimit(NetworkConnection connection)
+        => connection.Send(MessageId, new Packet { Kind = 5, ChatLimit = (ushort)LegacyServerLimits.MaxChatLength });
     private static bool RequestInstallation(Peer peer,List<LegacyPluginPolicy.Violation> violations)
     {
-        if(!peer.Capable || !peer.ManagerInstall || violations.Count==0 || violations.Count>32 || violations.Any(v=>v.Plugin!=null||v.Rule==null||(v.Kind!="hardlist"&&v.Kind!="capability")||v.Rule.Guid==BigCityLegacyPlugin.PluginGuid))return false;
-        var requirements=violations.Select(v=>new LegacyPluginPolicy.Rule {Guid=v.Rule.Guid,Name=v.Rule.Name,Version=v.Rule.Version,MinVersion=v.Rule.MinVersion,MaxVersion=v.Rule.MaxVersion}).ToList();
+        if (!peer.Capable || !peer.ManagerInstall) return false;
+        var requirements = violations.Where(v => v.Rule != null && !v.ActivationTarget.HasValue &&
+                ((v.Kind == "capability" && v.Plugin == null) || v.Kind == "hardlist") &&
+                !string.Equals(v.Rule.Guid, BigCityLegacyPlugin.PluginGuid, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(v => v.Kind == "hardlist" ? 0 : 1)
+            .GroupBy(v => v.Rule.Guid, StringComparer.OrdinalIgnoreCase).Take(32)
+            .Select(g => g.First().Rule)
+            .Select(rule => new LegacyPluginPolicy.Rule { Guid = rule.Guid, Name = rule.Name, Version = rule.Version,
+                MinVersion = rule.MinVersion, MaxVersion = rule.MaxVersion }).ToList();
+        if (requirements.Count == 0) return false;
         uint id=++nextMessage;if(id==0)id=++nextMessage;
         peer.Closing=true;peer.CloseId=id;peer.Deadline=Time.realtimeSinceStartup+2f;
         if(!peer.Connect.conn.Send(MessageId,new Packet {Kind=4,Id=id,Requirements=requirements}))peer.Deadline=Time.realtimeSinceStartup;
@@ -212,6 +235,11 @@ internal static class LegacyPluginNetwork
         {
             if (message.reader.Length > 60000) throw new FormatException("Alert packet is too large.");
             var packet = message.ReadMessage<Packet>();
+            if (packet.Kind == 5)
+            {
+                ServerPolishPatches.SetClientChatLimit(packet.ChatLimit);
+                return;
+            }
             if(packet.Kind==4)
             {
                 message.conn.Send(MessageId,new Packet {Kind=2,Id=packet.Id});
@@ -275,9 +303,11 @@ internal static class LegacyPluginNetwork
         internal byte Kind; internal uint Id; internal bool Close; internal LegacyAlertMessage Alert;
         internal List<LegacyActivationChange> Changes;
         internal List<LegacyPluginPolicy.Rule> Requirements;
+        internal ushort ChatLimit;
         public override void Serialize(NetworkWriter writer)
         {
             writer.Write((byte)1); writer.Write(Kind); writer.Write(Id);
+            if (Kind == 5) { writer.Write(ChatLimit); return; }
             if(Kind==4) { writer.Write(Newtonsoft.Json.JsonConvert.SerializeObject(Requirements,new Newtonsoft.Json.JsonSerializerSettings {NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore,DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore}));return; }
             if(Kind==3) { LegacyActivationChange.Validate(Changes);writer.Write((byte)Changes.Count);foreach(var c in Changes){writer.Write(c.Guid);writer.Write(c.Name);writer.Write(c.Version);writer.Write(c.Enabled);}return; }
             if (Kind != 1) return;
@@ -289,6 +319,13 @@ internal static class LegacyPluginNetwork
         {
             if (reader.ReadByte() != 1) throw new FormatException("Unsupported alert wire version.");
             Kind = reader.ReadByte(); Id = reader.ReadUInt32();
+            if (Kind == 5)
+            {
+                ChatLimit = reader.ReadUInt16();
+                if (ChatLimit < 1 || ChatLimit > LegacyServerLimits.MaximumChatLength ||
+                    reader.Position != reader.Length) throw new FormatException("Invalid server chat limit.");
+                return;
+            }
             if (Kind == 2) return;
             if(Kind==4)
             {

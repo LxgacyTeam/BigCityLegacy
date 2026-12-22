@@ -356,6 +356,46 @@ context.Game.Respawn(player, new Vector3(0, 5, 0), Quaternion.identity);
 context.Game.Repair(car);
 ```
 
+## 地图标记与检查点
+
+在客户端 Unity 线程通过 `context.Game` 操作地图。可调用返回对象的 `Dispose()` 提前移除标记或检查点。卸载时，上下文会清理剩余对象。
+
+### `TryGetUserWaypoint(out Vector3 position)`
+
+存在已启用的原版用户路线标记时，返回 `true` 和其坐标。没有可用标记时返回 `false`。
+
+```csharp
+if (context.Game.TryGetUserWaypoint(out Vector3 position))
+    context.Logger.LogInfo(position);
+```
+
+### `TrySetUserWaypoint(Vector3 position)`
+
+放置或移动原版用户路线标记。标记对象尚未初始化或不可用时返回 `false`。导航器将该位置用作目的地。
+
+```csharp
+bool placed = context.Game.TrySetUserWaypoint(destination);
+```
+
+### `AddMapMarker(Vector3 position, Color color, string label = null, Sprite icon = null, bool route = false)`
+
+创建带颜色、标签与 `Sprite` 的标记。`icon` 为 null 时使用已加载的原版图标。`route: true` 将其设为导航目的地。最近添加且仍有效的路线标记优先于原版路线标记。
+
+```csharp
+IDisposable marker = context.Game.AddMapMarker(destination, Color.cyan, "Meeting point", route: true);
+```
+
+### `AddMapCheckpoint(Vector3 position, Quaternion rotation, float radius = 12f, bool finish = false, bool showIcon = true, bool showEventPoint = true, Action collected = null)`
+
+在客户端放置 `RaceStrelka` 或 `RaceStrelka_Finish`。`showIcon` 控制箭头或终点图标，`showEventPoint` 控制额外活动对象。`Radius` 改变触发半径，并按 X 和 Z 轴缩放视觉效果。角色或所驾车辆首次进入范围时，检查点自动移除并调用 `collected`。
+
+```csharp
+ILegacyMapCheckpoint checkpoint = context.Game.AddMapCheckpoint(
+    destination, Quaternion.identity, finish: true, showIcon: false,
+    collected: () => context.Logger.LogInfo("Checkpoint reached"));
+checkpoint.Radius = 16f;
+```
+
 ---
 
 [API index](README.md)

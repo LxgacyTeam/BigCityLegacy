@@ -6,7 +6,7 @@ using UnityEngine;
 [HarmonyPatch]
 internal static class VehicleNetworkDiagnostics
 {
-    internal static bool Enabled { get; set; }
+    private static bool Enabled => DebugOnlyArgs.CarNetworkDiagnostics;
 
     [HarmonyPatch(typeof(NetControl), "ActualCreateControl"), HarmonyPostfix]
     private static void Created(NetControl __instance)

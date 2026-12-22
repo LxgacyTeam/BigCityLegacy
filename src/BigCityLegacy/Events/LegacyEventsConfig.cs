@@ -222,6 +222,7 @@ public class LegacyEventsConfig
         public bool isSprint = true;
 
         public bool useRespawn;
+        public bool? allowNitroPurchase;
 
         public int laps = 1;
 

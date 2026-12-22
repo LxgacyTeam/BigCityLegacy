@@ -32,9 +32,11 @@ internal static class LegacyRaceMaps
             raceDirectionPoints.isSprint = false;
         }
 
-        LegacyRaceDirectionMetadata.Get(raceDirectionPoints).onlineLapsCount = def.laps;
-        LegacyRaceDirectionMetadata.Get(raceDirectionPoints).onlineMinLapsCount = def.minLaps;
-        LegacyRaceDirectionMetadata.Get(raceDirectionPoints).onlineMaxLapsCount = def.maxLaps;
+        var metadata = LegacyRaceDirectionMetadata.Get(raceDirectionPoints);
+        metadata.onlineLapsCount = def.laps;
+        metadata.onlineMinLapsCount = def.minLaps;
+        metadata.onlineMaxLapsCount = def.maxLaps;
+        metadata.AllowNitroPurchase = def.allowNitroPurchase;
 
         raceDirectionPoints.useRespaum = def.useRespawn;
         raceDirectionPoints.dontUseOnline = false;

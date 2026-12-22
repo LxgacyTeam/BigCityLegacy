@@ -32,6 +32,8 @@ internal static class PluginManagerMenuActivationPatch
 internal sealed class PluginManagerMenuButtons : MonoBehaviour
 {
     Transform map, clone;
+    Image settingsBadge, managerBadge;
+    static Sprite badgeSprite;
     Vector3 mapPosition;
     float next;
     static GameObject about, setting;
@@ -65,7 +67,23 @@ internal sealed class PluginManagerMenuButtons : MonoBehaviour
     static void ApplySettings()
     {
         if (setting)
-            setting.SetActive(PluginManagerSettings.Button == 1);
+        {
+            bool inSettings = PluginManagerSettings.Button == 1;
+            setting.SetActive(inSettings);
+            var item = setting.GetComponent<LegacySettingsLayoutMetadata>()?.Item;
+            if (item != null)
+            {
+                string prefix = inSettings && LegacyPluginManager.ShowBadge ? "( ! ) " : "";
+                var label = new LegacyLocalizedText(prefix + "Plugin Manager", prefix + "Менеджер плагинов");
+                if (item.GetLabel() != label.Get())
+                {
+                    item.LocalizedLabel = label;
+                    var button = setting.GetComponent<MenuButtonEvent>();
+                    if (button) LegacySettingsMenuHelper.SetLocalize(button.text, item.GetLabel());
+                    else LegacySettingsMenuHelper.SetTexts(setting, item.GetLabel(), null, null);
+                }
+            }
+        }
         // User's scroll component owns the fixed footer and reapplies its layout in LateUpdate.
         var scroll = about ? about.GetComponentInParent<LegacyUserSettingsScroll>() : null;
         if (scroll)
@@ -93,6 +111,8 @@ internal sealed class PluginManagerMenuButtons : MonoBehaviour
             map = currentMap;
             mapPosition = map.localPosition;
             clone = null;
+            if (settingsBadge) Destroy(settingsBadge.gameObject);
+            settingsBadge = managerBadge = null;
         }
 
         bool enabled = PluginManagerSettings.Button == 0;
@@ -150,6 +170,43 @@ internal sealed class PluginManagerMenuButtons : MonoBehaviour
         map.localPosition = mapPosition + (enabled ? new Vector3(-140, 0, 0) : Vector3.zero);
         if (clone)
             clone.gameObject.SetActive(enabled);
+        UpdateBadge(source, !enabled && LegacyPluginManager.ShowBadge, ref settingsBadge);
+        UpdateBadge(clone, enabled && LegacyPluginManager.ShowBadge, ref managerBadge);
+    }
+
+    static void UpdateBadge(Transform parent, bool visible, ref Image badge)
+    {
+        if (!parent) return;
+        if (!badge)
+        {
+            var existing = parent.Find("BCL Plugin Manager badge");
+            if (existing) badge = existing.GetComponent<Image>();
+        }
+        if (visible && !badge)
+        {
+            if (!badgeSprite)
+            {
+                var icon = PluginManagerIcons.Get("MenuStart_Badge");
+                if (!icon) return;
+                // Bilinear sampling also uses RGB from transparent texels at the badge edge.
+                var pixels = icon.GetPixels32();
+                for (int i = 0; i < pixels.Length; i++)
+                    if (pixels[i].a == 0) pixels[i] = new Color32(41, 59, 63, 0);
+                icon.SetPixels32(pixels);
+                icon.Apply(false, true);
+                badgeSprite = Sprite.Create(icon, new Rect(0, 0, icon.width, icon.height), new Vector2(.5f, .5f));
+            }
+            badge = new GameObject("BCL Plugin Manager badge", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            badge.transform.SetParent(parent, false);
+            var rect = badge.rectTransform;
+            rect.anchorMin = rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(.5f, .5f);
+            rect.sizeDelta = new Vector2(48, 48);
+            rect.anchoredPosition = new Vector2(-24, -24);
+            badge.sprite = badgeSprite;
+            badge.raycastTarget = false;
+        }
+        if (badge && badge.gameObject.activeSelf != visible) badge.gameObject.SetActive(visible);
     }
 
     void OnDestroy()
@@ -158,5 +215,6 @@ internal sealed class PluginManagerMenuButtons : MonoBehaviour
             map.localPosition = mapPosition;
         if (clone)
             Destroy(clone.gameObject);
+        if (settingsBadge) Destroy(settingsBadge.gameObject);
     }
 }

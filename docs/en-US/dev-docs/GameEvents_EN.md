@@ -356,6 +356,46 @@ Performs native vehicle repair.
 context.Game.Repair(car);
 ```
 
+## Map markers and checkpoints
+
+Use `context.Game` on the client Unity thread to work with the map. Call `Dispose()` on a returned marker or checkpoint to remove it early. The context releases any remaining markers and checkpoints when unloaded.
+
+### `TryGetUserWaypoint(out Vector3 position)`
+
+Return `true` and the position of the active native user waypoint, or `false` when there is no active waypoint.
+
+```csharp
+if (context.Game.TryGetUserWaypoint(out Vector3 position))
+    context.Logger.LogInfo(position);
+```
+
+### `TrySetUserWaypoint(Vector3 position)`
+
+Place or move the native user waypoint. Return `false` if the in-game waypoint object has yet to initialize or is unavailable. The navigator uses it as a destination.
+
+```csharp
+bool placed = context.Game.TrySetUserWaypoint(destination);
+```
+
+### `AddMapMarker(Vector3 position, Color color, string label = null, Sprite icon = null, bool route = false)`
+
+Add a marker with a color, label and `Sprite`. A null icon uses the native sprite when available. With `route: true`, the marker is a navigation destination. The most recently added active route marker takes precedence over the native user waypoint.
+
+```csharp
+IDisposable marker = context.Game.AddMapMarker(destination, Color.cyan, "Meeting point", route: true);
+```
+
+### `AddMapCheckpoint(Vector3 position, Quaternion rotation, float radius = 12f, bool finish = false, bool showIcon = true, bool showEventPoint = true, Action collected = null)`
+
+Place `RaceStrelka` or `RaceStrelka_Finish` on the client. `showIcon` controls the arrow or finish symbol, and `showEventPoint` controls the additional event object. `Radius` changes the collection radius and scales the visual along X and Z. When the character or their vehicle first enters the radius, the checkpoint removes itself and invokes `collected`.
+
+```csharp
+ILegacyMapCheckpoint checkpoint = context.Game.AddMapCheckpoint(
+    destination, Quaternion.identity, finish: true, showIcon: false,
+    collected: () => context.Logger.LogInfo("Checkpoint reached"));
+checkpoint.Radius = 16f;
+```
+
 ---
 
 [API index](README.md)

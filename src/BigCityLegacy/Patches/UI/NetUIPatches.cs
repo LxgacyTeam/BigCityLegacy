@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Threading.Tasks;
 using HarmonyLib;
+using TMPro;
 using Net.UI.MenuEsc;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,6 +13,26 @@ internal static class NetUIPatches
 {
     private static readonly Dictionary<NetUI_ClinetChoiseServer, LegacyDirectConnectGui> DirectGuis = new Dictionary<NetUI_ClinetChoiseServer, LegacyDirectConnectGui>();
     private static readonly Dictionary<NetPlayerUI, Text> TypingAdTexts = new Dictionary<NetPlayerUI, Text>();
+
+    [HarmonyPatch(typeof(NetUI_ChatItem), "SetMsg"), HarmonyPrefix]
+    private static void KeepChatOnOneLine(NetUI_ChatItem __instance, ref NetChat.ChatMessageStruct setMsg,
+        TextMeshProUGUI ___nikNamePro, TextMeshProUGUI ___txtPro)
+    {
+        setMsg.message = setMsg.message?.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ')
+            .Replace('\u2028', ' ').Replace('\u2029', ' ');
+        if (__instance.nikName) __instance.nikName.horizontalOverflow = HorizontalWrapMode.Overflow;
+        if (__instance.txt) __instance.txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+        if (___nikNamePro)
+        {
+            ___nikNamePro.enableWordWrapping = false;
+            ___nikNamePro.overflowMode = TextOverflowModes.Overflow;
+        }
+        if (___txtPro)
+        {
+            ___txtPro.enableWordWrapping = false;
+            ___txtPro.overflowMode = TextOverflowModes.Overflow;
+        }
+    }
 
     [HarmonyPatch(typeof(NetUI_ClinetChoiseServer), "Awake")]
     [HarmonyPrefix]
@@ -64,20 +85,18 @@ internal static class NetUIPatches
         {
             await LegacyMasterClient.PrepareStartupAddress();
             if (!owner || !owner.gameObject.activeInHierarchy || !LegacyMasterClient.IsMasterListEnabled()) return;
-            IPEndPoint endpoint = LegacyMasterClient.GetMasterEndPoint();
-            MasterDebugLog("UpdateServerListReq: master enabled, endpoint=" + (endpoint != null ? endpoint.ToString() : "null") + ", selectedMode=" + owner.selectMode.ToString());
-            if (endpoint != null && !RequestUDP.isInRequest(endpoint, "/match/list/", 2000f))
+            if (!LegacyMasterClient.ListRequestPending)
             {
-                if (owner.updateList)
+                if (owner && owner.updateList)
                 {
                     owner.updateList.SetActive(true);
                 }
                 bend_MatchMaking.AnsverItem[] servers = await LegacyMasterClient.RequestServerList();
-                if (owner.updateList)
+                if (owner && owner.updateList)
                 {
                     owner.updateList.SetActive(false);
                 }
-                if (servers != null)
+                if (owner && owner.isActiveAndEnabled && servers != null)
                 {
                     owner.lastData = servers;
                     owner.SetServersData(owner.lastData);

@@ -28,6 +28,7 @@ pluginsdb.json
   "version": "1.0.0",
   "author": "Author",
   "minimumBclVersion": "1.5.0",
+  "dependencies": ["com.example.library"],
   "featureLevel": "ClientOptional",
   "apiProtocolVersion": 1,
   "pluginProtocolVersion": 7,
@@ -53,6 +54,7 @@ pluginsdb.json
 | website | 项目网站。 |
 | readmeRu / readmeEn / preview | 说明/预览图 URL。 |
 | platforms | 插件可使用 ["universal"]，或 win/linux/macos 非空且不重复子集；车辆需显式平台。 |
+| dependencies | 可选的 BepInPlugin GUID 数组。插件管理器会把仓库中缺少的依赖加入同一安装队列。 |
 | github / codeberg | 含 universal/win/linux/macos 的下载对象，支持平台必须有主链接，备用可选。 |
 | minimumBclVersion | 可选的最低 BCL 产品版本。 |
 | featureLevel / apiProtocolVersion / pluginProtocolVersion | 管理器 API 元数据，须与索引一致，不替代代码属性。 |

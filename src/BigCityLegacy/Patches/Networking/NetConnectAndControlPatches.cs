@@ -244,6 +244,8 @@ internal static class NetConnectAndControlPatches
     {
         if (LegacyPlayerProperties.Has(__instance, "nochat")) return false;
         if (!LegacyGameEventBus.BeforeChat(__instance, ref s)) return false;
+        s = LegacyServerLimits.LimitChat(s);
+        if (string.IsNullOrWhiteSpace(s)) return false;
         LegacyHelpers.EnsureServerNetChat(NetManager.me);
         if (NetChat.me)
         {

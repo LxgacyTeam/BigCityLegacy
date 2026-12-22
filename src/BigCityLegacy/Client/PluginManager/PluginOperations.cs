@@ -20,6 +20,9 @@ internal sealed class PluginOperation
 
 internal sealed class PluginOperations
 {
+    private const string SharedDirectory = "BepInEx/plugins/_SharedLibs/";
+    private const string SharedGizmos = SharedDirectory + "RuntimeGizmos.dll";
+
     internal static string State => Path.Combine(LegacyHelpers.ModDataPath, "plugin-manager");
 
     private CancellationTokenSource activeDownload;
@@ -53,15 +56,24 @@ internal sealed class PluginOperations
     }
 
     internal void Add(PluginOperation op)
+        => AddRange(new[] { op });
+
+    internal void AddRange(IEnumerable<PluginOperation> operations, IEnumerable<string> cancel = null)
     {
-        if (op.Guid == BigCityLegacyPlugin.PluginGuid)
-            throw new InvalidOperationException("BCL cannot manage itself.");
         if (File.Exists(Path.Combine(State, "apply.xml")))
             throw new InvalidOperationException("A prepared queue is pending. Restart first.");
-        Items.RemoveAll(x => x.Guid == op.Guid);
-        Items.Add(op);
-        Items = Items.OrderBy(x => x.Kind == "install" ? 0 : x.Kind == "remove" ? 1 : 2).ToList();
-        Save();
+        var cancelled = new HashSet<string>(cancel ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var next = Items.Where(op => !cancelled.Contains(op.Guid)).ToList();
+        foreach (var op in operations)
+        {
+            if (string.Equals(op.Guid, BigCityLegacyPlugin.PluginGuid, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("BCL cannot manage itself.");
+            next.RemoveAll(x => string.Equals(x.Guid, op.Guid, StringComparison.OrdinalIgnoreCase));
+            next.Add(op);
+        }
+        next = next.OrderBy(x => x.Kind == "install" ? 0 : x.Kind == "remove" ? 1 : 2).ToList();
+        LegacyFileStorage.WriteTextAtomically(Path.Combine(State, "queue.json"), JsonConvert.SerializeObject(next));
+        Items = next;
     }
 
     internal void Remove(PluginOperation op)
@@ -95,6 +107,9 @@ internal sealed class PluginOperations
                     continue;
                 if (path.EndsWith(".manager.json", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".manifest.json", StringComparison.OrdinalIgnoreCase))
                     throw new IOException("Archive contains reserved manager sidecar.");
+                if (path.StartsWith(SharedDirectory, StringComparison.OrdinalIgnoreCase) &&
+                    !path.Equals(SharedGizmos, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Reserved shared library path: " + path);
                 PluginFileTransaction.Resolve(Paths.GameRootPath, path);
                 if (result.ContainsKey(path))
                     throw new IOException("Duplicate archive path.");
@@ -127,6 +142,25 @@ internal sealed class PluginOperations
         if (result.Count == 0)
             throw new IOException("Archive has no supported plugin files.");
         return result;
+    }
+
+    private static void StageSharedGizmos(string source, Dictionary<string, string> changes)
+    {
+        var requested = System.Reflection.AssemblyName.GetAssemblyName(source);
+        if (requested.Name != "RuntimeGizmos") throw new IOException("The shared RuntimeGizmos file has the wrong assembly identity.");
+        string existing = changes.TryGetValue(SharedGizmos, out var staged)
+            ? staged : PluginFileTransaction.Resolve(Paths.GameRootPath, SharedGizmos);
+        if (File.Exists(existing))
+        {
+            if (PluginFileTransaction.Hash(existing) == PluginFileTransaction.Hash(source)) return;
+            var current = System.Reflection.AssemblyName.GetAssemblyName(existing);
+            if (current.Name != requested.Name || current.Version == requested.Version)
+                throw new IOException("Different RuntimeGizmos assemblies use the same shared path or version.");
+            if (current.Version > requested.Version) return;
+        }
+
+        // Shared dependencies have no per-plugin owner and stay installed when one consumer is removed.
+        changes[SharedGizmos] = source;
     }
 
     internal async Task Prepare(string platform, Action<string, long, long> progress)
@@ -173,7 +207,8 @@ internal sealed class PluginOperations
             }
 
             var old = op.Installed == null ? null : JsonConvert.DeserializeObject<ManagedPlugin>(JsonConvert.SerializeObject(op.Installed));
-            var oldFiles = old?.Files ?? new List<string>();
+            var oldFiles = old?.Files.Where(file => !file.StartsWith(SharedDirectory, StringComparison.OrdinalIgnoreCase)).ToList()
+                ?? new List<string>();
             if (old != null && PluginInventory.Scan().Any(x => x.Path == old.Path && x.Guid != old.Guid))
                 throw new IOException("Multiple plugins share this DLL; manage the package together manually.");
             if (old != null && PluginInventory.GuidIn(old.Path) != op.Guid)
@@ -213,6 +248,13 @@ internal sealed class PluginOperations
                 if (LegacyPluginVersion.Parse(PluginInventory.VersionIn(dlls[0].Value)).CompareTo(LegacyPluginVersion.Parse(op.Manifest.Version)) != 0)
                     throw new IOException("Plugin version differs from manifest.");
                 string primary = dlls[0].Key;
+                if (files.TryGetValue(SharedGizmos, out string sharedGizmos))
+                {
+                    if (primary.Equals(SharedGizmos, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("A shared library cannot be the primary plugin.");
+                    StageSharedGizmos(sharedGizmos, changes);
+                    files.Remove(SharedGizmos);
+                }
                 foreach (var file in files.ToArray())
                 {
                     string target = PluginFileTransaction.Resolve(Paths.GameRootPath, file.Key);

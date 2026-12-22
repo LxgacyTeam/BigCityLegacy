@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -6,7 +6,7 @@
     <AssemblyName>BigCityLegacy</AssemblyName>
 	<Authors>LegacyTeam</Authors>
 	<VersionPrefix>1.5.0</VersionPrefix>
-	<VersionSuffix>beta2</VersionSuffix>
+	<VersionSuffix>rc</VersionSuffix>
 	<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RootNamespace>BigCityLegacy</RootNamespace>
     <OutputPath>bin\$(Configuration)\</OutputPath>
@@ -17,7 +17,7 @@
     <LegacyUIFrameworkDll Condition="'$(LegacyUIFrameworkDll)' == ''">$(OutputPath)\LegacyUIFramework.dll</LegacyUIFrameworkDll>
     <CompressionRuntimeDir Condition="'$(CompressionRuntimeDir)' == ''">$(MSBuildProjectDirectory)/libs/Mono.Compression</CompressionRuntimeDir>
     <CopyToPlugins Condition="'$(CopyToPlugins)' == ''">false</CopyToPlugins> 
-    <CreateReleasePackages Condition="'$(CreateReleasePackages)' == ''">true</CreateReleasePackages>
+    <PluginInstallRoot Condition="'$(PluginInstallRoot)' == ''">$(GameDir)</PluginInstallRoot>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
     <NoWarn>1701;1702;0618;0649</NoWarn>
@@ -58,8 +58,7 @@
   </ItemGroup>
 
   <Target Name="ValidateCompressionRuntime" BeforeTargets="ResolveReferences">
-    <Error Condition="!Exists('$(CompressionRuntimeDir)/System.IO.Compression.dll') Or !Exists('$(CompressionRuntimeDir)/System.IO.Compression.FileSystem.dll')"
-           Text="Mono compression runtime missing. Restore libs/Mono.Compression or set CompressionRuntimeDir to runtime (not reference) assemblies." />
+    <Error Condition="!Exists('$(CompressionRuntimeDir)/System.IO.Compression.dll') Or !Exists('$(CompressionRuntimeDir)/System.IO.Compression.FileSystem.dll')" Text="Mono compression runtime missing. Restore libs/Mono.Compression or set CompressionRuntimeDir to runtime (not reference) assemblies." />
   </Target>
 
   <Target Name="ValidateGameDir" BeforeTargets="PrepareForBuild">
@@ -67,6 +66,7 @@
   </Target>
 
   <ItemGroup>
+	<Compile Remove="src\BigCityLegacy\Patches\Unused\*.cs" />
     <Compile Remove="libs\LegacyUIFramework\**" />
     <Compile Remove="src/PluginManager.Preloader/**/*.cs" />
     <Compile Remove="docs/**/*.cs" />
@@ -83,8 +83,7 @@
     </Reference>
     <!-- MSBuild may still mark framework-named references as non-copy-local.
          Explicit content keeps the runtime DLLs in every build output. -->
-    <Content Include="$(CompressionRuntimeDir)/System.IO.Compression.dll;$(CompressionRuntimeDir)/System.IO.Compression.FileSystem.dll"
-             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(CompressionRuntimeDir)/System.IO.Compression.dll;$(CompressionRuntimeDir)/System.IO.Compression.FileSystem.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
 	<None Include="docs\THIRD-PARTY-NOTICES\**" Link="THIRD-PARTY-NOTICES\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="Mono.Cecil"><HintPath>$(BepInExDir)/Mono.Cecil.dll</HintPath><Private>false</Private></Reference>
     <EmbeddedResource Remove="libs\LegacyUIFramework\**" />
@@ -262,60 +261,27 @@
 		</ItemGroup>
 	</Target>
 
-  <Target Name="CollectPluginFiles" DependsOnTargets="CopyPluginManagerPreloader">
+  <Target Name="CopyPluginToGame" AfterTargets="Build" DependsOnTargets="CopyPluginManagerPreloader" Condition="'$(CopyToPlugins)' == 'true'">
     <ItemGroup>
-      <_PluginFile Include="$(TargetPath);$(TargetDir)Markdig.dll">
-        <InstallDirectory>BepInEx/plugins/BigCityLegacy</InstallDirectory>
-      </_PluginFile>
-      <_PluginFile Include="$(LegacyUIFrameworkDll)" Condition="Exists('$(LegacyUIFrameworkDll)')">
-        <InstallDirectory>BepInEx/plugins/BigCityLegacy</InstallDirectory>
-      </_PluginFile>
-      <_PluginFile Include="$(TargetDir)LegacyUIFramework.Blur.dll" Condition="Exists('$(TargetDir)LegacyUIFramework.Blur.dll')">
-        <InstallDirectory>BepInEx/plugins/BigCityLegacy</InstallDirectory>
-      </_PluginFile>
-      <_PluginFile Include="$(TargetDir)System.IO.Compression.dll;
-                           $(TargetDir)System.IO.Compression.FileSystem.dll;
-                           $(TargetDir)System.Buffers.dll;
-                           $(TargetDir)System.Memory.dll;
-                           $(TargetDir)System.Numerics.Vectors.dll;
-                           $(TargetDir)System.Runtime.CompilerServices.Unsafe.dll">
-        <InstallDirectory>BepInEx/plugins/BigCityLegacy/runtime</InstallDirectory>
-      </_PluginFile>
-      <_PluginFile Include="$(TargetDir)THIRD-PARTY-NOTICES/LICENSE.Markdig.txt;
-                           $(TargetDir)THIRD-PARTY-NOTICES/LICENSE.Mono.Compression.txt">
-        <InstallDirectory>BepInEx/plugins/BigCityLegacy/THIRD-PARTY-NOTICES</InstallDirectory>
-      </_PluginFile>
-      <_PluginFile Include="$(TargetDir)patchers/BigCityLegacy.PluginManager.Preloader.dll">
-        <InstallDirectory>BepInEx/patchers</InstallDirectory>
-      </_PluginFile>
+      <_CorePluginFile Include="$(TargetPath);$(TargetDir)Markdig.dll" />
+      <_SharedPluginFile Include="$(LegacyUIFrameworkDll);$(TargetDir)LegacyUIFramework.Blur.dll;
+                                 $(TargetDir)System.IO.Compression.dll;$(TargetDir)System.IO.Compression.FileSystem.dll;
+                                 $(TargetDir)System.Buffers.dll;$(TargetDir)System.Memory.dll;
+                                 $(TargetDir)System.Numerics.Vectors.dll;$(TargetDir)System.Runtime.CompilerServices.Unsafe.dll" />
     </ItemGroup>
+    <Copy SourceFiles="@(_CorePluginFile)" DestinationFolder="$(PluginInstallRoot)/BepInEx/plugins/BigCityLegacy" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_SharedPluginFile)" DestinationFolder="$(PluginInstallRoot)/BepInEx/plugins/_SharedLibs" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetDir)THIRD-PARTY-NOTICES/LICENSE.Markdig.txt" DestinationFolder="$(PluginInstallRoot)/BepInEx/plugins/BigCityLegacy/THIRD-PARTY-NOTICES" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetDir)THIRD-PARTY-NOTICES/LICENSE.Mono.Compression.txt" DestinationFolder="$(PluginInstallRoot)/BepInEx/plugins/_SharedLibs/THIRD-PARTY-NOTICES" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetDir)patchers/BigCityLegacy.PluginManager.Preloader.dll" DestinationFolder="$(PluginInstallRoot)/BepInEx/patchers" SkipUnchangedFiles="true" />
   </Target>
-
-  <Target Name="CopyPluginToGame" AfterTargets="Build" DependsOnTargets="CollectPluginFiles" Condition="'$(CopyToPlugins)' == 'true'">
-    <Copy SourceFiles="@(_PluginFile)"
-          DestinationFiles="@(_PluginFile->'$(GameDir)/%(InstallDirectory)/%(Filename)%(Extension)')" />
-  </Target>
-
-  <Target Name="PackageBuild" AfterTargets="Build" DependsOnTargets="CollectPluginFiles"
-          Condition="'$(CreateReleasePackages)' == 'true' and ('$(Configuration)' == 'Release' or '$(Configuration)' == 'Debug')">
-    <Error Condition="!Exists('$(LegacyUIFrameworkDll)') or !Exists('$(TargetDir)LegacyUIFramework.Blur.dll')"
-           Text="Both LegacyUIFramework assemblies are required for the build packages." />
-    <PropertyGroup>
-      <_PackageRoot>$(IntermediateOutputPath)release-package</_PackageRoot>
-      <_PackagePrefix>$(TargetDir)BigCityLegacy-$(Version)</_PackagePrefix>
-      <_PackagePrefix Condition="'$(Configuration)' == 'Debug'">$(_PackagePrefix)-debug</_PackagePrefix>
-    </PropertyGroup>
-    <Copy SourceFiles="@(_PluginFile)"
-          DestinationFiles="@(_PluginFile->'$(_PackageRoot)/%(InstallDirectory)/%(Filename)%(Extension)')" />
-    <Copy SourceFiles="LICENSE;libs/LegacyUIFramework/LICENSE"
-          DestinationFiles="$(_PackageRoot)/BepInEx/plugins/BigCityLegacy/THIRD-PARTY-NOTICES/LICENSE.BigCityLegacy.txt;
-                            $(_PackageRoot)/BepInEx/plugins/BigCityLegacy/THIRD-PARTY-NOTICES/LICENSE.LegacyUIFramework.txt" />
-    <!-- The managed plugin embeds both navigation bundles and selects one at runtime. -->
-    <ZipDirectory SourceDirectory="$(_PackageRoot)" DestinationFile="$(_PackagePrefix)-win.zip" Overwrite="true" />
-    <Copy SourceFiles="$(_PackagePrefix)-win.zip" DestinationFiles="$(_PackagePrefix)-linux.zip" />
-    <Message Text="$(Configuration) packages: $(_PackagePrefix)-win.zip and $(_PackagePrefix)-linux.zip" Importance="high" />
-  </Target>
+  <ItemGroup>
+    <EmbeddedResource Include="LICENSE" LogicalName="BigCityLegacy.LICENSE.txt" />
+    <EmbeddedResource Include="libs/LegacyUIFramework/LICENSE" LogicalName="LegacyUIFramework.LICENSE.txt" />
+  </ItemGroup>
   <ItemGroup><EmbeddedResource Include="src/BigCityLegacy/Resources/pluginmanager-icons/*.png" LogicalName="PluginManager.Icons.%(Filename)%(Extension)" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="src/BigCityLegacy/Resources/pluginmanager_help/*.md" LogicalName="PluginManager.Help.%(Filename)%(Extension)" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="remote_config/PublicMirror.json" LogicalName="BigCityLegacy.PublicMirror.json" /></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="src/BigCityLegacy/Resources/road-navigation.bundle" LogicalName="BigCityLegacy.RoadNavigation.bundle" />
     <EmbeddedResource Include="src/BigCityLegacy/Resources/road-navigation-linux.bundle" LogicalName="BigCityLegacy.RoadNavigation.Linux.bundle" />

@@ -30,12 +30,14 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
     LegacyUIDropdown emulatePlatform = new LegacyUIDropdown(new[] { "Native", "win", "linux", "macos" });
     float progress;
     LegacyPluginMenuRegistration pluginSettings;
-    LegacyUIDropdown startup, buttonPosition, cacheMode;
+    LegacyUIDropdown buttonPosition, cacheMode;
     LegacyPluginManifestCache manifestCache;
     Task manifestPreload;
     System.Threading.CancellationTokenSource preloadCancellation;
     string catalogRevision;
     bool loadingDetails;
+    bool startupNotices = true, newAvailable, updatesAvailable;
+    string seenCatalogKey;
     int escapeFrame = -1;
     static string L(string en, string ru) => LegacyLocalizer.Text(en, ru);
     internal static void Initialize(GameObject host)
@@ -72,14 +74,12 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
     {
         queue = new PluginOperations();
         yield return null;
-        if (PluginManagerSettings.Startup || PluginManagerSettings.Notify ||
-            PluginManagerSettings.PreloadManifests && PluginManagerSettings.ManifestCache != 0)
-            Run(() => Refresh(false));
+        ScanInventory();
+        Run(() => Refresh(false));
     }
 
     void Awake()
     {
-        startup = new LegacyUIDropdown(new[] { L("On opening manager", "При открытии менеджера"), L("On game startup", "При запуске игры") });
         buttonPosition = new LegacyUIDropdown(new[] { L("Main menu", "Главное меню"), L("Settings", "Настройки") });
         // Popup input is processed before Settings draws; persist selection immediately
         // so the next draw cannot replace the selected value with the old preference.
@@ -89,7 +89,6 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
             PluginManagerSettings.ManifestCache = mode;
             ConfigureManifestCache();
         };
-        startup.SelectionChanged += index => PluginManagerSettings.Startup = index == 1;
         buttonPosition.SelectionChanged += index => PluginManagerSettings.Button = index;
         window = new LegacyUIWindow("Plugin Manager", new Rect(), new LegacyUIWindowOptions { Draggable = false, ShowCloseButton = true, BackdropBlur = true, InputBlockMode = LegacyUIInputBlockMode.Window });
         window.Visible = false;
@@ -124,11 +123,12 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         loadingDetails = false;
         catalogRevision = null;
         catalog = null;
+        updatesAvailable = newAvailable = false;
         repositoryUnavailable = false;
         repository = null;
         ClearDetails();
         pendingSource = busy;
-        if (visible && !busy)
+        if (!busy)
             Run(() => Refresh(false));
     }
 
@@ -145,15 +145,21 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
     private async Task OfferInstall(List<LegacyPluginPolicy.Rule> rules,string server,int generation)
     {
         if (Prepared) { await OfferRestart(); return; }
-        await Refresh(false);
+        ScanInventory();
+        if (catalog == null) await Refresh(false);
         if (generation != requirementGeneration || catalog == null || manifestCache == null) return;
+        var candidates=new List<LegacyPluginCatalogEntry>();
         var packages=new List<LegacyPluginManifestInfo>();
         foreach(var rule in rules)
         {
             var entry=catalog.Plugins.FirstOrDefault(e=>string.Equals(e.Guid,rule.Guid,StringComparison.OrdinalIgnoreCase)&&e.Type=="plugin"&&rule.Matches(e.Version)&&Compatible(e.Platforms,e.MinimumBclVersion,e.ApiProtocolVersion));
             if(entry==null)continue;
-            var manifest = await manifestCache.Get(entry);
+            LegacyPluginManifestInfo manifest;
+            try { manifest = await manifestCache.Get(entry); }
+            catch (Exception ex) { Debug.LogWarning("[Plugin Manager] " + entry.Guid + ": " + ex.Message); continue; }
             if(manifest.Guid!=entry.Guid||manifest.Version!=entry.Version||manifest.Type!="plugin"||!rule.Matches(manifest.Version)||!Compatible(manifest.Platforms,manifest.MinimumBclVersion,manifest.ApiProtocolVersion))continue;
+            if (string.IsNullOrWhiteSpace(manifest.Download(Platform, repository.Alternate))) continue;
+            candidates.Add(entry);
             packages.Add(manifest);
         }
         if(generation!=requirementGeneration)return;
@@ -163,11 +169,18 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         }
         string names=string.Join("\n",packages.Select(p=>p.Name+" ("+p.Version+")").ToArray());
         bool install=await LegacyDialogs.ShowAsync(new LegacyDialogOptions {Title="Server plugins",TitleRu="Плагины сервера",
-            Message=server+" requires these plugins. Add them to the installation queue?\n\n"+names,
-            MessageRu="Для сервера "+server+" требуются плагины. Добавить их в очередь установки?\n\n"+names,
+            Message=server+" requires these plugins. Open them in Plugin Manager to install?\n\n"+names,
+            MessageRu="Для сервера "+server+" требуются плагины. Открыть их в менеджере для установки?\n\n"+names,
             YesBtnText="Install",YesBtnTextRu="Установить",YesBtnType=LegacyDialogButtonType.Green});
         if(!install||generation!=requirementGeneration)return;
-        Open();foreach(var manifest in packages)AddInstall(manifest);tab=4;
+        var mainMenu = PluginManagerMenuButtons.FindRoot()?.Find("main_menu");
+        fromMainMenu = mainMenu && mainMenu.gameObject.activeInHierarchy;
+        Open();
+        tab = 0;
+        category = 1;
+        FocusRepositoryEntry(candidates[0]);
+        await Select(candidates[0]);
+        if (generation == requirementGeneration) await AddInstall(packages);
     }
 
     void Open()
@@ -175,14 +188,15 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         if (visible)
             return;
         queue = queue ?? new PluginOperations();
-        installed = PluginInventory.Scan().Where(i => !i.Protected).ToList();
+        ScanInventory();
         window.Visible = visible = true;
+        RememberCatalog();
         pluginSettings = null;
         if (File.Exists(Path.Combine(PluginOperations.State, "error.txt")))
             status = File.ReadAllText(Path.Combine(PluginOperations.State, "error.txt"));
         HideNativeMenu();
         LegacyApiCursor.Set(GetInstanceID(), true);
-        Run(async () => { if (Prepared) await OfferRestart(); await Refresh(false); });
+        Run(async () => { if (Prepared) await OfferRestart(); if (catalog == null) await Refresh(false); });
     }
 
     void CloseBackground()
@@ -190,6 +204,7 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         RestoreNativeMenu();
         if (settingsWindow != null)
             settingsWindow.Visible = false;
+        if (helpWindow != null) helpWindow.Visible = false;
     }
 
     internal static bool HandleEscape()
@@ -201,9 +216,10 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         if (!Input.GetKeyDown(KeyCode.Escape)) return true;
         manager.escapeFrame = Time.frameCount;
         if (LegacyDialogUI.ModalVisible || LegacyAlertUI.ModalVisible || LegacyNativeUI.IsCapturing) return true;
-        if (manager.settingsWindow.Visible)
+        if (manager.helpWindow.Visible) manager.helpWindow.Visible = false;
+        else if (manager.settingsWindow.Visible)
         {
-            foreach (var dropdown in new[] { manager.startup, manager.buttonPosition, manager.emulatePlatform, manager.cacheMode })
+            foreach (var dropdown in new[] { manager.buttonPosition, manager.emulatePlatform, manager.cacheMode })
             {
                 if (!dropdown.IsOpen) continue;
                 dropdown.IsOpen = false;
@@ -221,10 +237,22 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
     void Update()
     {
         if (visible && Input.GetKeyDown(KeyCode.Escape)) HandleEscape();
-        if(!busy && serverRequirements!=null)
+        bool loading = Loading.me && Loading.me.isActiveAndEnabled;
+        bool menuReady = MenuEsc.me && MenuEsc.me.gameObject.activeInHierarchy;
+        if (!busy && serverRequirements != null && (!loading || menuReady) && !NetManager.isOnlineClient &&
+            !LegacyDialogUI.ModalVisible && !LegacyAlertUI.ModalVisible)
         {
             var rules=serverRequirements;var server=requirementServer;int generation=requirementGeneration;
             serverRequirements=null;Run(()=>OfferInstall(rules,server,generation));
+        }
+        if (startupNotices && catalog != null && !visible && !loading && menuReady &&
+            !LegacyDialogUI.ModalVisible && !LegacyAlertUI.ModalVisible)
+        {
+            startupNotices = false;
+            if (updatesAvailable && PluginManagerSettings.NotifyUpdates)
+                LegacyAlerts.ShowLocalized("Plugin updates are available. Open Plugin Manager.", "Доступны обновления плагинов. Откройте менеджер плагинов.", LegacyAlertDisplay.Hint);
+            if (newAvailable && PluginManagerSettings.NotifyNew)
+                LegacyAlerts.ShowLocalized("New plugins are available in Plugin Manager.", "В менеджере доступны новые плагины.", LegacyAlertDisplay.Hint);
         }
         if (visible && !window.Visible)
         {
@@ -252,7 +280,7 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         {
             busy = false;
             progress = 0;
-            if (pendingSource && visible)
+            if (pendingSource)
             {
                 pendingSource = false;
                 Run(() => Refresh(false));
@@ -326,8 +354,58 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         repository = repo;
         catalogRevision = revision;
         ConfigureManifestCache();
-        if (PluginManagerSettings.Notify && Updates().Any())
-            LegacyAlerts.ShowLocalized("Plugin updates are available. Open Plugin Manager.", "Доступны обновления плагинов. Откройте менеджер плагинов.", LegacyAlertDisplay.Hint);
+        UpdateCatalogNotices(repo, previous);
+    }
+
+    internal static bool ShowBadge
+    {
+        get
+        {
+#if DEBUG
+            if (PluginManagerSettings.ForceBadge) return true;
+#endif
+            return instance && (instance.updatesAvailable && PluginManagerSettings.BadgeUpdates ||
+                instance.newAvailable && PluginManagerSettings.BadgeNew);
+        }
+    }
+
+    private void ScanInventory()
+    {
+        installed = PluginInventory.Scan().Where(item => !item.Protected).ToList();
+        updatesAvailable = Updates().Any();
+    }
+
+    private void UpdateCatalogNotices(PluginRepository repo, byte[] previous)
+    {
+        seenCatalogKey = "BCL.PluginManager.Seen." + LegacyPluginManifestCache.Hash(Encoding.UTF8.GetBytes(repo.Root));
+        var current = catalog.Plugins.Where(entry => entry.Type == "plugin").Select(entry => entry.Guid);
+        var seen = PlayerPrefs.GetString(seenCatalogKey, "").Split('\n').ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!PlayerPrefs.HasKey(seenCatalogKey))
+        {
+            LegacyPluginCatalog old = null;
+            try { if (previous != null) old = JsonConvert.DeserializeObject<LegacyPluginCatalog>(Encoding.UTF8.GetString(previous)); }
+            catch (JsonException) { }
+            seen = (old?.Plugins ?? catalog.Plugins).Select(entry => entry.Guid).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            SaveSeenCatalog(seen);
+        }
+        newAvailable = current.Any(guid => !seen.Contains(guid));
+        updatesAvailable = Updates().Any();
+        if (visible) RememberCatalog();
+    }
+
+    private void RememberCatalog()
+    {
+        if (catalog == null || seenCatalogKey == null || !newAvailable) return;
+        var seen = PlayerPrefs.GetString(seenCatalogKey, "").Split('\n').ToHashSet(StringComparer.OrdinalIgnoreCase);
+        seen.UnionWith(catalog.Plugins.Where(entry => entry.Type == "plugin").Select(entry => entry.Guid));
+        SaveSeenCatalog(seen);
+        newAvailable = false;
+    }
+
+    private void SaveSeenCatalog(IEnumerable<string> seen)
+    {
+        PlayerPrefs.SetString(seenCatalogKey, string.Join("\n", seen.Where(guid => guid.Length != 0)));
+        PlayerPrefs.Save();
     }
 
     void ConfigureManifestCache()
@@ -593,15 +671,58 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         LegacyAlerts.Hint(status, 3f);
     }
 
-    void AddInstall(LegacyPluginManifestInfo manifest)
+    async Task AddInstall(IEnumerable<LegacyPluginManifestInfo> manifests)
     {
-        manifest.Validate();
-        if (!Compatible(manifest.Platforms, manifest.MinimumBclVersion, manifest.ApiProtocolVersion))
-            throw new IOException("Package is incompatible");
-        if (string.IsNullOrWhiteSpace(manifest.Download(Platform, (repository ?? new PluginRepository()).Alternate)))
-            throw new IOException("No package for this platform/source.");
         var repo = repository ?? new PluginRepository();
-        Enqueue(new PluginOperation { Kind = "install", Guid = manifest.Guid, Manifest = manifest, Installed = installed.FirstOrDefault(x => x.Guid == manifest.Guid), RepositoryRoot = repo.Root, Alternate = repo.Alternate, Local = repo.Local });
+        var operations = new Dictionary<string, PluginOperation>(StringComparer.OrdinalIgnoreCase);
+        var cancelled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var resolving = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var roots = manifests.ToDictionary(manifest => manifest.Guid, StringComparer.OrdinalIgnoreCase);
+        bool Matches(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        async Task Visit(LegacyPluginManifestInfo manifest)
+        {
+            if (operations.ContainsKey(manifest.Guid)) return;
+            if (!resolving.Add(manifest.Guid)) throw new IOException("Circular plugin dependency: " + manifest.Guid);
+            manifest.Validate();
+            if (!Compatible(manifest.Platforms, manifest.MinimumBclVersion, manifest.ApiProtocolVersion) ||
+                string.IsNullOrWhiteSpace(manifest.Download(Platform, repo.Alternate)))
+                throw new IOException("No compatible package for " + manifest.Guid + ".");
+
+            foreach (string guid in manifest.Dependencies ?? Array.Empty<string>())
+            {
+                if (Matches(guid, BigCityLegacyPlugin.PluginGuid)) continue;
+                if (roots.TryGetValue(guid, out var root)) { await Visit(root); continue; }
+                if (operations.ContainsKey(guid)) continue;
+                var existing = installed.FirstOrDefault(item => !item.IsVehicle && Matches(item.Guid, guid));
+                var queued = queue.Items.FirstOrDefault(op => Matches(op.Guid, guid));
+                if (queued?.Kind == "install") continue;
+                if (existing != null)
+                {
+                    if (queued?.Kind == "remove" || queued?.Kind == "disable" || queued?.Kind == "apiDisable") cancelled.Add(guid);
+                    if (existing.Disabled)
+                        operations.Add(guid, new PluginOperation { Kind = "enable", Guid = existing.Guid, Installed = existing });
+                    else
+                    {
+                        var activation = LegacyPlugins.GetStatus(existing.Guid);
+                        if (activation.SupportsActivation && !activation.IsEnabled)
+                            operations.Add(guid, new PluginOperation { Kind = "apiEnable", Guid = existing.Guid, Installed = existing });
+                    }
+                    continue;
+                }
+                var entry = catalog?.Plugins.FirstOrDefault(item => item.Type == "plugin" && Matches(item.Guid, guid));
+                if (entry == null || manifestCache == null) throw new IOException("Missing plugin dependency: " + guid);
+                await Visit(await manifestCache.Get(entry));
+            }
+            resolving.Remove(manifest.Guid);
+            operations.Add(manifest.Guid, new PluginOperation { Kind = "install", Guid = manifest.Guid, Manifest = manifest,
+                Installed = installed.FirstOrDefault(item => Matches(item.Guid, manifest.Guid)),
+                RepositoryRoot = repo.Root, Alternate = repo.Alternate, Local = repo.Local });
+        }
+        foreach (var manifest in roots.Values) await Visit(manifest);
+        if (pendingSource) throw new IOException("The repository changed. Select the package again.");
+        queue.AddRange(operations.Values, cancelled);
+        status = L("Queued packages: ", "Добавлено в очередь: ") + string.Join(", ", roots.Values.Select(manifest => manifest.Name));
+        LegacyAlerts.Hint(status, 3f);
     }
 
     string ToggleCaption(ManagedPlugin item)
@@ -740,9 +861,7 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
     void Settings(Rect a)
     {
         float y = a.y;
-        LegacyUI.Label(new Rect(a.x, y, 300, 28), L("Update repository database", "Обновлять базу плагинов"));
-        startup.SelectedIndex = PluginManagerSettings.Startup ? 1 : 0;
-        startup.Draw(new Rect(a.x + 310, y, Mathf.Max(160, a.width - 310), 28));
+        LegacyUI.Title(new Rect(a.x, y, a.width, 28), L("General", "Общие"));
         y += 36;
         LegacyUI.Label(new Rect(a.x, y, 300, 28), L("Manifest cache", "Кэш манифестов"));
         cacheMode.SelectedIndex = PluginManagerSettings.ManifestCache;
@@ -761,7 +880,9 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         y += 34;
         PluginManagerSettings.ShowIncompatible = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), PluginManagerSettings.ShowIncompatible, L("Show incompatible plugins", "Отображать несовместимые плагины"));
         y += 34;
-        PluginManagerSettings.Notify = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), PluginManagerSettings.Notify, L("Notify about updates", "Уведомлять об обновлениях"));
+        bool showApi = PluginManagerSettings.ShowApiDetails;
+        bool nextShowApi = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), showApi, L("Show API details", "Показывать данные об API"));
+        if (nextShowApi != showApi) PluginManagerSettings.ShowApiDetails = nextShowApi;
         y += 34;
         LegacyUI.Label(new Rect(a.x, y, 300, 28), L("Manager button location", "Расположение кнопки менеджера"));
         buttonPosition.SelectedIndex = PluginManagerSettings.Button;
@@ -783,11 +904,24 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
                 Run(() => Refresh(true));
             y += 34;
         }
-
+        LegacyUI.Separator(new Rect(a.x, y, a.xMax, 1));
+        y += 6;
+        LegacyUI.Title(new Rect(a.x, y, a.width, 28), L("Notifications", "Уведомления"));
+        y += 34;
+        bool notifyNew = PluginManagerSettings.NotifyNew;
+        bool nextNotifyNew = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), notifyNew, L("Notify about new plugins on startup", "Уведомлять о новых плагинах при входе в игру"));
+        if (nextNotifyNew != notifyNew) PluginManagerSettings.NotifyNew = nextNotifyNew;
+        y += 34;
+        PluginManagerSettings.NotifyUpdates = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), PluginManagerSettings.NotifyUpdates, L("Notify about updates on startup", "Уведомлять об обновлениях при входе в игру"));
+        y += 34;
+        PluginManagerSettings.BadgeUpdates = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), PluginManagerSettings.BadgeUpdates, L("Show badge for available updates", "Отображать бейдж при доступных обновлениях"));
+        y += 34;
+        PluginManagerSettings.BadgeNew = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), PluginManagerSettings.BadgeNew, L("Show badge for new plugins", "Отображать бейдж при доступных новинках"));
+        y += 34;
 
 #if DEBUG
         LegacyUI.Separator(new Rect(a.x, y, a.xMax, 1));
-        y += 4;
+        y += 6;
         LegacyUI.Title(new Rect(a.x, y, 230, 30), "Debug options");
         y += 34;
         LegacyUI.Label(new Rect(a.x, y, 230, 28), "Emulate platform");
@@ -797,6 +931,8 @@ internal sealed partial class LegacyPluginManager : MonoBehaviour
         y += 34;
         LegacyUI.Label(new Rect(a.x, y, 230, 28), "Emulate BCL version");
         PluginManagerSettings.EmulateVersion = LegacyUI.TextField(new Rect(a.x + 240, y, a.width - 240, 28), PluginManagerSettings.EmulateVersion);
+        y += 34;
+        PluginManagerSettings.ForceBadge = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), PluginManagerSettings.ForceBadge, "Force show badge");
         y += 34;
         PluginManagerSettings.Local = LegacyUI.Toggle(new Rect(a.x, y, a.width, 28), PluginManagerSettings.Local, "Use local repository");
         y += 34;

@@ -356,6 +356,46 @@ context.Game.Respawn(player, new Vector3(0, 5, 0), Quaternion.identity);
 context.Game.Repair(car);
 ```
 
+## Метки и чекпойнты
+
+Для карты используйте `context.Game` на клиенте в Unity-потоке. Возвращаемые объекты меток можно вызвать через `Dispose()`, чтобы удалить их досрочно. Контекст освобождает оставшиеся объекты при выгрузке плагина.
+
+### `TryGetUserWaypoint(out Vector3 position)`
+
+Возвращает `true` и координаты активной пользовательской путевой метки. Если метки нет, возвращает `false`.
+
+```csharp
+if (context.Game.TryGetUserWaypoint(out Vector3 position))
+    context.Logger.LogInfo(position);
+```
+
+### `TrySetUserWaypoint(Vector3 position)`
+
+Ставит или перемещает штатную пользовательскую метку. Возвращает `false`, если игровой объект метки ещё не создан или недоступен. Навигатор использует её как точку назначения.
+
+```csharp
+bool placed = context.Game.TrySetUserWaypoint(destination);
+```
+
+### `AddMapMarker(Vector3 position, Color color, string label = null, Sprite icon = null, bool route = false)`
+
+Создаёт метку с заданными цветом, подписью и `Sprite`. При `icon: null` используется штатный спрайт, если он загружен. С `route: true` метка задаёт цель для навигатора. Последняя добавленная активная метка с маршрутом имеет приоритет над пользовательской меткой.
+
+```csharp
+IDisposable marker = context.Game.AddMapMarker(destination, Color.cyan, "Meeting point", route: true);
+```
+
+### `AddMapCheckpoint(Vector3 position, Quaternion rotation, float radius = 12f, bool finish = false, bool showIcon = true, bool showEventPoint = true, Action collected = null)`
+
+Размещает `RaceStrelka` или `RaceStrelka_Finish` для локального сбора. `showIcon` управляет стрелкой или символом финиша, `showEventPoint` — дополнительным объектом события. `Radius` меняет радиус сбора и пропорционально масштабирует визуал по X и Z. При первом входе персонажа или его машины в радиус метка удаляется и вызывается `collected`.
+
+```csharp
+ILegacyMapCheckpoint checkpoint = context.Game.AddMapCheckpoint(
+    destination, Quaternion.identity, finish: true, showIcon: false,
+    collected: () => context.Logger.LogInfo("Checkpoint reached"));
+checkpoint.Radius = 16f;
+```
+
 ---
 
 [API index](README.md)

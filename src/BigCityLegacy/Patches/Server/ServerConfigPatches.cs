@@ -31,7 +31,7 @@ internal static class ServerConfigPatches
         int port, max;
         if (int.TryParse(LegacyCommandLine.GetArgValue("-port"), out port) && port >= 1 && port <= 65535) NetManager.usePort = port;
         string language = LegacyCommandLine.GetArgValue("-lang");
-        if (!string.IsNullOrEmpty(language)) NetManager.useLang = language;
+        if (language != null) NetManager.useLang = language;
         if (int.TryParse(LegacyCommandLine.GetArgValue("-maxConn"), out max)) NetManager.maxPlayersAllowed = Mathf.Clamp(max, 1, 100);
     }
 }

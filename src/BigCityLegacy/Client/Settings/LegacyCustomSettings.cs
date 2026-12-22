@@ -16,6 +16,9 @@ internal static class LegacyCustomSettings
         LegacySettingsMenuHelper.RegisterToggle("user.vehicle_obstacles", "User",
             new LegacyLocalizedText("Check obstacles when entering vehicles", "Учет препятствий при посадке в авто"),
             LegacyBoolSettingBinding.PlayerPrefs("BCL.Vehicle.Obstacles", true));
+        LegacySettingsMenuHelper.RegisterToggle("user.auto_join_events", "User",
+            new LegacyLocalizedText("Automatically join events", "Автоматически участвовать в ивентах"),
+            LegacyBoolSettingBinding.PlayerPrefs(EventAutoJoinPatches.PreferenceKey, true));
         if (!Application.isMobilePlatform)
         {
             LegacySettingsMenuHelper.RegisterTextChoice("user.minimap_visibility", "User",
@@ -50,7 +53,7 @@ internal static class LegacyCustomSettings
         }
 
         LegacySettingsMenuHelper.RegisterSlider("render.camera_fov", "Render",
-            new LegacyLocalizedText("Camera FOV adjustment", "Поправка FOV камеры"),
+            new LegacyLocalizedText("Camera FOV", "FOV камеры"),
             LegacyFloatSettingBinding.PlayerPrefs(LegacyDisplayPatches.FovKey, 0f, -20f, 35f, wholeNumbers: true),
             sort: "top").BeforeStock = true;
 

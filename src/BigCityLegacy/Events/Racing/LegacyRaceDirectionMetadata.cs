@@ -6,6 +6,7 @@ public sealed class LegacyRaceDirectionMetadata : MonoBehaviour
     public int onlineLapsCount;
     public int onlineMinLapsCount;
     public int onlineMaxLapsCount;
+    internal bool? AllowNitroPurchase;
 
     public static LegacyRaceDirectionMetadata Get(RaceDirectionPoints points)
     {

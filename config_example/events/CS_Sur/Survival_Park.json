@@ -1,0 +1,38 @@
+{
+  "mode": "CS_Sur",
+  "name": "Park_Battle_Location",
+  "displayName": "Park_Battle_Location",
+  "reward": 5500,
+  "isSprint": true,
+  "useRespawn": false,
+  "laps": 1,
+  "minLaps": 1,
+  "maxLaps": 1,
+  "dropClearRadius": 100.0,
+  "start": [
+    {
+      "x": -1832.21411,
+      "y": 5.63905764,
+      "z": 1165.68188,
+      "yaw": 12.2023172
+    },
+    {
+      "x": -1796.3302,
+      "y": 9.560146,
+      "z": 1357.78931,
+      "yaw": 178.192551
+    },
+    {
+      "x": -1889.18689,
+      "y": 6.337937,
+      "z": 1315.149,
+      "yaw": 104.57991
+    },
+    {
+      "x": -1689.77612,
+      "y": 6.5321393,
+      "z": 1253.48291,
+      "yaw": 286.713928
+    }
+  ]
+}

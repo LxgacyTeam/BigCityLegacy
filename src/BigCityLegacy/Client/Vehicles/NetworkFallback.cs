@@ -47,6 +47,9 @@ namespace LegacyCarBundles
             return !instance.packages.ContainsKey(id) && cars.GetByName(id) != null ? id : DefaultFallback;
         }
 
+        internal static bool HasBundleCar(string name) =>
+            instance && !string.IsNullOrEmpty(name) && instance.packages.ContainsKey(name);
+
         internal static void PrepareDelivery(ref string name, ref string xml)
         {
             if (!instance || string.IsNullOrEmpty(name) || !instance.packages.TryGetValue(name, out var package)) return;
@@ -71,7 +74,11 @@ namespace LegacyCarBundles
         [HarmonyPatch(typeof(Net_BaseLobby_Cmds), "CallCmd_SetSelectCar")]
         private static class RaceSelectionPatch
         {
-            private static void Prefix(ref string __1, ref string __2) => PrepareDelivery(ref __1, ref __2);
+            private static void Prefix(UnityEngine.GameObject __0, ref string __1, ref string __2)
+            {
+                var race = __0 ? __0.GetComponent<NetRace>() : null;
+                if (!race || race.carNames.IndexOf(__1) < 0) PrepareDelivery(ref __1, ref __2);
+            }
         }
 
         private bool TryGetNetworkPackage(ControlArray cars, string id, out CarPackage package)

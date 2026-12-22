@@ -8,6 +8,7 @@ internal static class LegacyQuickMap
     private const int CursorId = -194881;
     private const float ReferenceMapHeight = 1177f;
     private static RectTransform root, back;
+    private static Canvas screenCanvas;
     private static MiniMap_Render renderer;
     private static EscMapRender controls;
     private static bool pressed, wasVisible, backPressed;
@@ -59,10 +60,12 @@ internal static class LegacyQuickMap
             !GameUI.me || !mapSource.GetComponent<EscMapRender>() ||
             !mapSource.GetComponentInChildren<MiniMap_Render>(true)) return false;
 
+        screenCanvas = GameUI.me.rectUI.GetComponentInParent<Canvas>()?.rootCanvas;
+        if (!screenCanvas) return false;
         var overlay = new GameObject(ObjectName, typeof(RectTransform));
         overlay.SetActive(false);
         root = (RectTransform)overlay.transform;
-        root.SetParent(GameUI.me.rectUI, false);
+        root.SetParent(screenCanvas.transform, false);
         Stretch(root);
         var canvas = overlay.AddComponent<Canvas>();
         canvas.overrideSorting = true;
@@ -74,7 +77,10 @@ internal static class LegacyQuickMap
         if (blurSource)
         {
             var blur = Object.Instantiate(blurSource.gameObject, root, false);
-            Stretch((RectTransform)blur.transform);
+            var rect = (RectTransform)blur.transform;
+            Stretch(rect);
+            rect.offsetMin = -Vector2.one * 2f;
+            rect.offsetMax = Vector2.one * 2f;
             blur.SetActive(true);
         }
 
@@ -122,9 +128,8 @@ internal static class LegacyQuickMap
     {
         if (!Visible || map != controls) return false;
         // The overlay is screen-aligned, while native menu hit tests depend on MenuEsc.
-        float scale = Screen.height / ReferenceMapHeight;
-        if (point.x < 0 || point.x > back.sizeDelta.x * scale ||
-            point.y < Screen.height - back.sizeDelta.y * scale) return false;
+        var eventCamera = screenCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : screenCanvas.worldCamera;
+        if (!RectTransformUtility.RectangleContainsScreenPoint(back, point, eventCamera)) return false;
         backPressed = true;
         return true;
     }

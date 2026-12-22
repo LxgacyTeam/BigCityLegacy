@@ -12,6 +12,7 @@ Plugin API connects a plugin to BCL game events, networking, and user interfaces
 - [Activation](LegacyPluginActivation_EN.md)
 - [Repository manifests](PluginManager_EN.md)
 
+The [BCL internal API reference](InternalAPI_EN.md) covers the implementation of these services, their lifetime and their call sites.
 
 ## Plugin declaration
 

@@ -15,7 +15,7 @@ namespace LegacyCarBundles
         private LoadOperation currentOperation;
         private bool forwardingUnityLog;
         private readonly HashSet<string> reportedRuntimeFailures = new HashSet<string>();
-        private bool DiagnosticsEnabled => diagnosticsFromCommandLine || VehicleNetworkDiagnostics.Enabled ||
+        private bool DiagnosticsEnabled => diagnosticsFromCommandLine || DebugOnlyArgs.CarNetworkDiagnostics ||
             (loaderDiagnostics != null && loaderDiagnostics.Value);
 
         private void InitLoaderDiagnostics()

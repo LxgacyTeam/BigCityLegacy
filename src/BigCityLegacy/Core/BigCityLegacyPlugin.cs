@@ -41,7 +41,6 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
         }
         LegacyCompatibility.DetectFromRuntime();
         LegacyClientUI.ConfigureDiagnostics(Config, Logger);
-        LegacyRaceCarRules.Configure(Config);
 
         Harmony = new Harmony(PluginGuid);
         try
@@ -54,7 +53,7 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
                 LegacyCommandLine.UpdateFromArgs();
                 LegacyOnlineProtocol.Apply();
                 _serverProcess = LegacyCommandLine.HasServerArg();
-                VehicleNetworkDiagnostics.Enabled = LegacyCommandLine.HasArg("-carNetworkDiagnostics");
+                if (_serverProcess) LegacyRaceCarPool.Configure();
                 LegacyCsDiagnostics.Initialize();
                 LegacyPluginApiHost.CreateInternal(this);
                 LegacyNativeUINetwork.Initialize();
@@ -132,6 +131,7 @@ public sealed class BigCityLegacyPlugin : BaseUnityPlugin
         LegacyNativeUI.Tick();
         LegacyBorderlessWindow.Tick();
         LegacyQuickMap.Tick();
+        RaceRecoveryPatches.TickExitHold();
         if (LegacyCompatibility.IsFullMode) LegacyGroundRecovery.Tick();
         LegacyHotkeys.Update();
         LegacyHudToggle.Tick();

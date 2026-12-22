@@ -12,6 +12,7 @@ Plugin API — интерфейс плагина к игровым событи�
 - [Activation](LegacyPluginActivation_RU.md)
 - [Repository manifests](PluginManager_RU.md)
 
+[Внутренние API BCL](InternalAPI_RU.md) описывают реализацию этих сервисов, их жизненный цикл и места вызова.
 
 ## Объявление плагина
 

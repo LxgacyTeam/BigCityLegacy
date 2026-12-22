@@ -4,26 +4,50 @@ using UnityEngine;
 [HarmonyPatch]
 internal static class ReleaseGameplayPatches
 {
-    internal static float MessageOpacity(float distance, int mode)
+    private const string ChatDistanceKey = "BCL.Chat.Distance";
+
+    internal static float MessageOpacity(float distance, int mode, bool menuVisible = false)
     {
-        float limit = mode == 1 ? 250 : mode == 3 ? 1000 : 500;
-        return mode == 0 ? 1 : 1 - Mathf.Clamp01((distance - limit * .7f) / (limit * .3f));
+        if (mode == 0) return 1f;
+        if (menuVisible) return 0f;
+        float limit = mode == 1 ? 250f : mode == 3 ? 1000f : 500f;
+        return 1f - Mathf.Clamp01((distance - limit * .7f) / (limit * .3f));
+    }
+
+    private static bool GarageOrMainMenuVisible()
+    {
+        var garage = CarGarageUI.me;
+        return (MenuEsc.me && MenuEsc.me.isActiveAndEnabled) ||
+            (garage && garage.isActiveAndEnabled && garage.root && garage.root.gameObject.activeInHierarchy);
     }
     [HarmonyPatch(typeof(NetInputControlUI), "UpdateNikNamePosImp"), HarmonyPrefix]
-    private static bool CullDistantMessage(NetInputControlUI __instance,ref bool __result)
+    private static bool CullDistantMessage(NetInputControlUI __instance, ref bool __result)
     {
-        int mode=PlayerPrefs.GetInt("BCL.Chat.Distance",2);
-        if(mode==0 || !__instance.netInput || !__instance.netInput.netControl)return true;
-        if(MessageOpacity(__instance.netInput.netControl.client_dist2cam,mode)>0)return true;
-        __result=false;return false;
+        int mode = PlayerPrefs.GetInt(ChatDistanceKey, 2);
+        if (mode == 0) return true;
+        var control = __instance.netInput ? __instance.netInput.netControl : null;
+        if (MessageOpacity(control ? control.client_dist2cam : 0f, mode, GarageOrMainMenuVisible()) > 0f) return true;
+        __result = false;
+        return false;
     }
+
     [HarmonyPatch(typeof(NetPlayerUI), "UpControlData"), HarmonyPostfix]
-    private static void MessageDistance(NetPlayerUI __instance)
+    private static void MessageDistance(NetPlayerUI __instance) => RefreshMessageOpacity(__instance);
+
+    [HarmonyPatch(typeof(NetPlayerUI), "SetChatTxt"), HarmonyPostfix]
+    private static void IncomingMessage(NetPlayerUI __instance) => RefreshMessageOpacity(__instance);
+
+    private static void RefreshMessageOpacity(NetPlayerUI playerUI)
     {
-        if (!__instance.chat_message_root || !__instance.input || !__instance.input.netControl) return;
-        var root = __instance.chat_message_root;
-        var opacity = root.GetComponent<CanvasGroup>() ?? root.gameObject.AddComponent<CanvasGroup>();
-        opacity.alpha = MessageOpacity(__instance.input.netControl.client_dist2cam, PlayerPrefs.GetInt("BCL.Chat.Distance", 2));
+        var root = playerUI.chat_message_root;
+        if (!root) return;
+        var control = playerUI.input ? playerUI.input.netControl : null;
+        int mode = PlayerPrefs.GetInt(ChatDistanceKey, 2);
+        float alpha = MessageOpacity(control ? control.client_dist2cam : 0f, mode, GarageOrMainMenuVisible());
+        var opacity = root.GetComponent<CanvasGroup>();
+        if (!opacity && alpha >= 1f) return;
+        if (!opacity) opacity = root.gameObject.AddComponent<CanvasGroup>();
+        opacity.alpha = alpha;
         opacity.blocksRaycasts = false;
     }
     [HarmonyPatch(typeof(InputBut), "mUpdate"), HarmonyPrefix]

@@ -57,7 +57,10 @@ namespace LegacyCarBundles
                 {
                     operation.Step("texture streaming");
                     if (!dedicatedServer) InitTextureStreaming();
-                    var directory = Path.Combine(Paths.GameRootPath, "BigCityLegacy", "vehicles");
+                    var localDirectory = Path.Combine(Paths.GameRootPath, "BigCityLegacy", "vehicles");
+                    var configuredDirectory = dedicatedServer ? LegacyCommandLine.GetArgValue("-vehiclesDir") : null;
+                    var directory = string.IsNullOrWhiteSpace(configuredDirectory) ? localDirectory :
+                        Path.GetFullPath(Path.Combine(Paths.GameRootPath, configuredDirectory));
                     operation.Step("scan " + directory);
                     Directory.CreateDirectory(directory);
                     var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -98,7 +101,7 @@ namespace LegacyCarBundles
                                             if (archiveCache == null)
                                             {
                                                 extraction.Step("Hash ZIP");
-                                                archiveCache = CarBundleCache.ArchiveDirectory(directory, platform, source);
+                                                archiveCache = CarBundleCache.ArchiveDirectory(localDirectory, platform, source);
                                             }
                                             extraction.Step("Resolve or extract cached carbundle");
                                             bundleFile = CarBundleCache.Extract(archiveCache, id, entry);

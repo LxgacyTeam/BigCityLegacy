@@ -1,6 +1,6 @@
 # Developer documentation
 
-These references define BCL public contracts and plugin development examples. Player/administrator instructions live in user-docs.
+The public references define BCL contracts and provide plugin development examples. The internal API reference covers methods used by BCL's own game patches and services. Player and administrator instructions are in `user-docs`.
 
 ## Plugin API
 
@@ -26,6 +26,9 @@ These references define BCL public contracts and plugin development examples. Pl
 - [LegacyHelpers](LegacyHelpers_EN.md)
 - [LegacyPatchManager](LegacyPatchManager_EN.md)
 
+## Internal APIs
+
+- [Contexts, event dispatch, transport and server events](InternalAPI_EN.md)
 
 ## LegacyUIFramework
 

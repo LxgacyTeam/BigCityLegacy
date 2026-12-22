@@ -25,6 +25,7 @@ namespace BigCityLegacy.Api
         public string Name, Guid, Version, Author, Website, Preview, ReadmeRu, ReadmeEn;
         public long Size, UpdatedAt;
         public string[] Platforms;
+        public string[] Dependencies;
         public LegacyPluginDownloads Github = new LegacyPluginDownloads(), Codeberg = new LegacyPluginDownloads();
         public void Validate()
         {
@@ -38,8 +39,12 @@ namespace BigCityLegacy.Api
                 throw new FormatException("Invalid vehicle identity.");
             if (ManifestVersion != 1)
                 throw new FormatException("Unsupported manifest version.");
-            if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Guid) || Guid.Length > 128 || Guid.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || Guid.Contains("/") || Guid.Contains("\\") || (!IsVehicle && string.IsNullOrWhiteSpace(Author)))
+            if (string.IsNullOrWhiteSpace(Name) || !IsGuid(Guid) || (!IsVehicle && string.IsNullOrWhiteSpace(Author)))
                 throw new FormatException("Invalid plugin identity.");
+            if (Dependencies != null && (Dependencies.Length > 64 ||
+                Dependencies.Distinct(StringComparer.OrdinalIgnoreCase).Count() != Dependencies.Length ||
+                Dependencies.Any(id => !IsGuid(id) || string.Equals(id, Guid, StringComparison.OrdinalIgnoreCase))))
+                throw new FormatException("Invalid plugin dependencies.");
             LegacyPluginVersion.Parse(Version);
             if (Size < 0 || UpdatedAt < 0 || UpdatedAt > 253402300799L || Platforms == null || Platforms.Length == 0 || Platforms.Distinct().Count() != Platforms.Length || Platforms.Any(x => !new[] { "universal", "win", "linux", "macos" }.Contains(x)) || Platforms.Contains("universal") && Platforms.Length != 1)
                 throw new FormatException("Invalid platforms or size.");
@@ -50,6 +55,10 @@ namespace BigCityLegacy.Api
                 if (string.IsNullOrWhiteSpace(Download(v, false)))
                     throw new FormatException("Missing primary download: " + v);
         }
+
+        private static bool IsGuid(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 128 &&
+            value == value.Trim() && !value.Any(char.IsControl) &&
+            value.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !value.Contains("/") && !value.Contains("\\");
 
         public string Download(string platform, bool alternate)
         {

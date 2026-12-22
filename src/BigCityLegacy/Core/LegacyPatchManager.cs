@@ -41,8 +41,10 @@ internal static class LegacyPatchManager
         PatchClass(typeof(NetConnectAndControlPatches));
         PatchClass(typeof(NetUIPatches));
         if (!NetManagerTools.isCommandLineArgHaveServerStr())
+        {
             PatchClass(typeof(RoadNavigationPatches));
-        PatchClass(typeof(RadialMenuPatches));
+            PatchClass(typeof(EventAutoJoinPatches));
+        }
         PatchClass(typeof(ServerConfigPatches));
         PatchClass(typeof(NetworkPatches));
         PatchClass(typeof(CarXmlNetworkPatches));
@@ -55,11 +57,12 @@ internal static class LegacyPatchManager
         PatchClass(typeof(ServerNetworkBufferPatches));
         PatchClass(typeof(ServerReliableSendPatches));
         PatchClass(typeof(RacePatches));
-        PatchClass(typeof(VehicleNetworkDiagnostics));
+#if DEBUG
+        if (DebugOnlyArgs.CarNetworkDiagnostics) PatchClass(typeof(VehicleNetworkDiagnostics));
+#endif
         PatchClass(typeof(OnlineRacePatches));
         PatchClass(typeof(RaceNitroPatches));
-        PatchClass(typeof(CombatRacePatches));
-        PatchClass(typeof(CombatRaceAiPatches));
+        PatchClass(typeof(RaceRecoveryPatches));
         PatchClass(typeof(ParkourPatches));
         PatchClass(typeof(CsWorldPatches));
         PatchClass(typeof(WorldSpawnPatches));
@@ -95,7 +98,13 @@ internal static class LegacyPatchManager
         PatchClass(typeof(CsServerPosePatches));
         PatchClass(typeof(CsKillZonePatches));
 
-        #if DEBUG
+        // Removed from compile
+        // To use, move classes from "Unused" folder
+        //PatchClass(typeof(RadialMenuPatches));
+        //PatchClass(typeof(CombatRaceAiPatches));
+        //PatchClass(typeof(CombatRacePatches));
+
+#if DEBUG
         if (LegacyCsDiagnostics.Enabled)
         {
             PatchClass(typeof(CsDiagnosticsPatches));

@@ -259,7 +259,7 @@ public class LegacyMasterServer : MonoBehaviour
                     {
                         serverEntry.maxPlayers = NetManager.maxPlayersAllowed;
                     }
-                    bool flag5 = string.IsNullOrEmpty(serverEntry.lang);
+                    bool flag5 = serverEntry.lang == null;
                     if (flag5)
                     {
                         serverEntry.lang = NetManager.useLang;
@@ -313,11 +313,6 @@ public class LegacyMasterServer : MonoBehaviour
                 if (flag14)
                 {
                     serverEntry.serverMode = serverEntry.menuGroup;
-                }
-                bool flag15 = string.IsNullOrEmpty(serverEntry.lang);
-                if (flag15)
-                {
-                    serverEntry.lang = "en";
                 }
                 this.entries.Add(serverEntry);
             }
@@ -905,7 +900,7 @@ public class LegacyMasterServer : MonoBehaviour
                             connectsCount = num2,
                             playModeGroup = serverEntry.menuGroup,
                             playModeDesc = serverEntry.name,
-                            lang = ((flag2 && !string.IsNullOrEmpty(liveSnapshot.lang)) ? liveSnapshot.lang : serverEntry.lang),
+                            lang = serverEntry.lang ?? (flag2 ? liveSnapshot.lang : null) ?? string.Empty,
                             connState = (flag2 ? liveSnapshot.connState : 0),
                             isCanConnect = flag4
                         };

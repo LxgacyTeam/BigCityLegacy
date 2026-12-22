@@ -12,6 +12,7 @@ Plugin API 提供 BCL 游戏事件、网络与 UI 接口。命名空间为 `BigC
 - [Activation](LegacyPluginActivation_ZH.md)
 - [Repository manifests](PluginManager_ZH.md)
 
+[BCL 内部 API 参考](InternalAPI_ZH.md)介绍这些服务的实现、生命周期和调用位置。
 
 ## 声明插件
 

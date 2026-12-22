@@ -121,7 +121,7 @@ internal static class LegacyMapLayoutPatches
     {
         if (hVR.isVrNoVirtualScreen || !root || !root.parent || !image || !display) return;
         bool left = OnLeft, small = Small;
-        if (!left && !small) return;
+        if (bottom && !left && !small) return;
 
         var layout = placements.GetValue(root, _ => new HudPlacement());
         layout.StockScale = root.localScale;
@@ -130,8 +130,18 @@ internal static class LegacyMapLayoutPatches
         int leftCorner = bottom ? 0 : 1;
         image.GetWorldCorners(corners);
         Vector3 desired = display.InverseTransformPoint(corners[rightCorner]);
+        if (!bottom)
+        {
+            desired.x = display.rect.xMax - 43f;
+            desired.y = display.rect.yMax - 13f;
+        }
         if (small) root.localScale *= .75f;
         if (left) desired.x = display.rect.xMin + display.rect.xMax - desired.x;
+        if (small)
+        {
+            desired.x += left ? -30f : 30f;
+            if (bottom) desired.y -= 35f;
+        }
 
         image.GetWorldCorners(corners);
         Vector3 current = display.InverseTransformPoint(corners[left ? leftCorner : rightCorner]);

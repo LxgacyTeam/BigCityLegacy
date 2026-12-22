@@ -7,6 +7,7 @@ internal sealed class RoadRouteMesh
     private readonly List<Vector3> vertices = new List<Vector3>();
     private readonly List<int> triangles = new List<int>();
     private readonly List<Color32> colors = new List<Color32>();
+    private static readonly Vector3[] RoundJoin = BuildRoundJoin();
     private Vector3[] lastCorners;
     private float lastScale;
     internal readonly Mesh Mesh = new Mesh { name = "BCL GPS route", indexFormat = IndexFormat.UInt32 };
@@ -21,48 +22,74 @@ internal sealed class RoadRouteMesh
         vertices.Clear();
         triangles.Clear();
         colors.Clear();
-        AddStroke(corners, 2.8f * metersPerPixel, new Color32(44, 32, 13, 255));
-        AddStroke(corners, 1.65f * metersPerPixel, new Color32(255, 201, 60, 255));
+        float feather = .65f * metersPerPixel;
+        AddStroke(corners, 5.6f * metersPerPixel, feather, new Color32(44, 32, 13, 255));
+        AddStroke(corners, 3.3f * metersPerPixel, feather, new Color32(255, 201, 60, 255));
         Mesh.Clear();
         Mesh.SetVertices(vertices);
         Mesh.SetColors(colors);
         Mesh.SetTriangles(triangles, 0);
     }
 
-    private void AddStroke(Vector3[] corners, float radius, Color32 color)
+    private void AddStroke(Vector3[] corners, float radius, float feather, Color32 color)
     {
+        float inner = radius - feather, outer = radius + feather;
+        var clear = new Color32(color.r, color.g, color.b, 0);
         var from = Flatten(corners[0]);
-        AddJoin(from, radius, color);
+        AddJoin(from, inner, outer, color, clear);
         for (int i = 1; i < corners.Length; i++)
         {
             var to = Flatten(corners[i]);
             var direction = to - from;
             if (direction.sqrMagnitude < .0001f) continue;
 
-            var side = Vector3.Cross(Vector3.up, direction).normalized * radius;
+            var side = Vector3.Cross(Vector3.up, direction).normalized;
+            var near = side * inner;
+            var far = side * outer;
             int first = vertices.Count;
-            AddVertex(from + side, color);
-            AddVertex(from - side, color);
-            AddVertex(to + side, color);
-            AddVertex(to - side, color);
-            AddTriangle(first, first + 1, first + 2);
-            AddTriangle(first + 2, first + 1, first + 3);
-            AddJoin(to, radius, color);
+            AddVertex(from + far, clear);
+            AddVertex(from + near, color);
+            AddVertex(from - near, color);
+            AddVertex(from - far, clear);
+            AddVertex(to + far, clear);
+            AddVertex(to + near, color);
+            AddVertex(to - near, color);
+            AddVertex(to - far, clear);
+            for (int band = first; band < first + 3; band++)
+            {
+                AddTriangle(band, band + 1, band + 4);
+                AddTriangle(band + 4, band + 1, band + 5);
+            }
+            AddJoin(to, inner, outer, color, clear);
             from = to;
         }
     }
 
-    private void AddJoin(Vector3 point, float radius, Color32 color)
+    private void AddJoin(Vector3 point, float inner, float outer, Color32 color, Color32 clear)
     {
-        const int steps = 8;
         int center = vertices.Count;
         AddVertex(point, color);
-        for (int i = 0; i < steps; i++)
+        for (int i = 0; i < RoundJoin.Length; i++)
         {
-            float angle = i * 2f * Mathf.PI / steps;
-            AddVertex(point + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius, color);
-            AddTriangle(center, center + 1 + i, center + 1 + (i + 1) % steps);
+            AddVertex(point + RoundJoin[i] * inner, color);
+            AddVertex(point + RoundJoin[i] * outer, clear);
+            int current = center + 1 + i * 2;
+            int next = center + 1 + (i + 1) % RoundJoin.Length * 2;
+            AddTriangle(center, current, next);
+            AddTriangle(current, current + 1, next);
+            AddTriangle(next, current + 1, next + 1);
         }
+    }
+
+    private static Vector3[] BuildRoundJoin()
+    {
+        var points = new Vector3[24];
+        for (int i = 0; i < points.Length; i++)
+        {
+            float angle = i * 2f * Mathf.PI / points.Length;
+            points[i] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+        }
+        return points;
     }
 
     private void AddVertex(Vector3 vertex, Color32 color)

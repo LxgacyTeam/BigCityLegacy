@@ -1,4 +1,5 @@
 using BigCityLegacy.UI;
+using BigCityLegacy.Api;
 using UnityEngine;
 
 internal sealed class LegacyUpdateWindow : MonoBehaviour
@@ -7,6 +8,8 @@ internal sealed class LegacyUpdateWindow : MonoBehaviour
 
     private LegacyUIWindow window;
     private LegacyUpdateInfo update;
+    private LegacyMarkdownLayout releaseNotes;
+    private readonly LegacyUIScrollView notesScroll = new LegacyUIScrollView(new Rect()) { ShowHorizontalScrollbar = false };
 
     internal static void Show(LegacyUpdateInfo update)
     {
@@ -17,6 +20,9 @@ internal sealed class LegacyUpdateWindow : MonoBehaviour
 
         EnsureInstance();
         instance.update = update;
+        instance.releaseNotes = string.IsNullOrWhiteSpace(update.ReleaseNotes) ? null : LegacyMarkdown.CreateLayout(update.ReleaseNotes);
+        instance.notesScroll.ResetScroll();
+        instance.window.Rect = GetStartRect(instance.releaseNotes != null);
         instance.window.Visible = true;
         instance.enabled = true;
     }
@@ -42,7 +48,7 @@ internal sealed class LegacyUpdateWindow : MonoBehaviour
         instance = this;
         window = new LegacyUIWindow(
             LegacyLocalizer.Text("BigCityLegacy update", "Обновление BigCityLegacy"),
-            GetStartRect(),
+            GetStartRect(false),
             new LegacyUIWindowOptions
             {
                 BackdropBlur = true,
@@ -98,6 +104,15 @@ internal sealed class LegacyUpdateWindow : MonoBehaviour
         if (LegacyInstallerUpdater.Busy)
             LegacyUI.ProgressBar(new Rect(x, content.yMax - 48f, w, 10f), LegacyInstallerUpdater.Progress);
 
+        if (releaseNotes != null)
+        {
+            float notesTop = y + (string.IsNullOrEmpty(LegacyInstallerUpdater.Status) ? 58f : 94f);
+            notesScroll.ViewRect = new Rect(x, notesTop, w, Mathf.Max(1f, content.yMax - 56f - notesTop));
+            float width = Mathf.Max(1f, w - notesScroll.ScrollbarSize - notesScroll.ScrollbarSpacing);
+            notesScroll.ContentRect = new Rect(0, 0, width, releaseNotes.Measure(Mathf.Max(1f, width - notesScroll.Padding * 2f)) + notesScroll.Padding * 2f);
+            notesScroll.Draw(area => releaseNotes.Draw(area));
+        }
+
         float btnY = content.yMax - 30f;
         float gap = 8f;
         float btnW = (w - gap * 2f) / 3f;
@@ -109,8 +124,8 @@ internal sealed class LegacyUpdateWindow : MonoBehaviour
 
         if (LegacyUI.Button(new Rect(x + btnW + gap, btnY, btnW, 28f), LegacyLocalizer.Text("Changelog", "Изменения")))
         {
-            Application.OpenURL(LegacyRepository.WebUrl(LegacyRepository.ModRepo) +
-                "/releases/tag/" + System.Uri.EscapeDataString(update.TagName));
+            var url = LegacyMarkdown.SafeUrl(update.ReleaseUrl);
+            if (url != null) Application.OpenURL(url);
         }
 
         if (LegacyUI.Button(new Rect(x + (btnW + gap) * 2f, btnY, btnW, 28f), LegacyLocalizer.Text("Later", "Позже")))
@@ -127,14 +142,17 @@ internal sealed class LegacyUpdateWindow : MonoBehaviour
         }
     }
 
-    private static Rect GetStartRect()
+    private static Rect GetStartRect(bool hasNotes)
     {
-        const float width = 460f;
-        const float height = 245f;
+        float width = hasNotes ? 660f : 460f;
+        float height = hasNotes ? 520f : 245f;
         if (Screen.width <= 0 || Screen.height <= 0)
         {
             return new Rect(180f, 120f, width, height);
         }
-        return new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
+        var bounds = LegacyUI.VirtualScreenSize;
+        width = Mathf.Min(width, bounds.x - 16f);
+        height = Mathf.Min(height, bounds.y - 16f);
+        return new Rect((bounds.x - width) * 0.5f, (bounds.y - height) * 0.5f, width, height);
     }
 }

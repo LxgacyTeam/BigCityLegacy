@@ -9,17 +9,20 @@ using UnityEngine.Networking;
 internal static class RacePatches
 {
     private sealed class RaceWireData { internal string Xml; }
-    private static readonly ConditionalWeakTable<RaceDirectionPoints, RaceWireData> WireData =
+    private static readonly ConditionalWeakTable<RaceDirectionPoints, RaceWireData> RaceWire =
+        new ConditionalWeakTable<RaceDirectionPoints, RaceWireData>();
+    private static readonly ConditionalWeakTable<RaceDirectionPoints, RaceWireData> ParkourWire =
         new ConditionalWeakTable<RaceDirectionPoints, RaceWireData>();
 
-    private static string BuildWireData(RaceDirectionPoints track)
+    private static string BuildWireData(RaceDirectionPoints track, bool parkour)
     {
-        return WireData.GetValue(track, point =>
+        var cache = parkour ? ParkourWire : RaceWire;
+        return cache.GetValue(track, point =>
         {
             var document = new XmlDocument { XmlResolver = null };
             document.LoadXml(point.SaveRace());
-            // Reserve enough bytes for either value of the per-match option below.
-            document.DocumentElement.SetAttribute("allowNitroPurchase", "false");
+            bool allowNitro = point.GetComponent<LegacyRaceDirectionMetadata>()?.AllowNitroPurchase ?? !parkour;
+            document.DocumentElement.SetAttribute("allowNitroPurchase", allowNitro ? "true" : "false");
             string xml = document.OuterXml;
             int bytes = System.Text.Encoding.UTF8.GetByteCount(xml);
             if (bytes <= LegacyRaceXmlNetwork.MaxBytes) return new RaceWireData { Xml = xml };
@@ -37,7 +40,7 @@ internal static class RacePatches
             foreach (var item in list.evenTransforms)
             {
                 var track = item ? item.GetComponent<RaceDirectionPoints>() : null;
-                if (track && !track.dontUseOnline && BuildWireData(track) != null)
+                if (track && !track.dontUseOnline && BuildWireData(track, parkour) != null)
                     yield return item;
             }
         }
@@ -140,12 +143,10 @@ internal static class RacePatches
         {
             __instance.NetworklapsCount = points.isSprint ? 1 : __instance.GetRndLapsCount();
         }
-        var raceDocument = new XmlDocument { XmlResolver = null };
-        raceDocument.LoadXml(BuildWireData(points));
-        raceDocument.DocumentElement.SetAttribute("allowNitroPurchase", LegacyRaceCarRules.AllowNitroPurchase ? "true" : "false");
-        __instance.NetworkeventDataXml = LegacyRaceXmlNetwork.Prepare(__instance, raceDocument.OuterXml);
+        __instance.NetworkeventDataXml = LegacyRaceXmlNetwork.Prepare(__instance, BuildWireData(points, __instance.isParkur));
         __instance.startPoses = points.GetComponent<StartPoses>();
-        LegacyParkourObjects.SpawnOnServer(__instance, points);
+        var obstacles = LegacyParkourObjects.SpawnOnServer(__instance, points);
+        RaceRecoveryPatches.SetCourse(__instance, points, obstacles);
         var info = points.GetComponent<UI_Event_Item_Info>();
         __instance.NetworkmapName = info && !string.IsNullOrWhiteSpace(info.txt) ? info.txt : points.name;
         return false;
@@ -194,7 +195,8 @@ internal static class RacePatches
         __instance.racePoints = go.AddComponent<RaceDirectionPoints>();
         var runtime = go.AddComponent<LegacyOnlineRacePoints>();
         runtime.Owner = __instance;
-        runtime.AllowNitroPurchase = raceDocument.DocumentElement.GetAttribute("allowNitroPurchase") != "false";
+        runtime.AllowNitroPurchase = bool.TryParse(raceDocument.DocumentElement.GetAttribute("allowNitroPurchase"), out bool allowNitro)
+            ? allowNitro : !__instance.isParkur;
         __instance.racePoints.LoadXml(xml);
         go.name = " Used RacePoints, for NetRace# " + __instance.index;
         __instance.racePoints.Init(__instance.lapsCount);

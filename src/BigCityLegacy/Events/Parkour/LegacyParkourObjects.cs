@@ -43,18 +43,24 @@ internal static class LegacyParkourObjects
         return true;
     }
 
-    internal static void SpawnOnServer(NetRace race, RaceDirectionPoints track)
+    internal static GameObject SpawnOnServer(NetRace race, RaceDirectionPoints track)
     {
-        if (!track.GetComponent<LegacyRaceDirectionMetadata>()) return;
         var source = track.GetComponent<PrefabLinks>();
-        if (!source || source.items.Count == 0) return;
+        if (!source || source.items.Count == 0) return null;
+        bool customTrack = track.GetComponent<LegacyRaceDirectionMetadata>();
 
         var root = new GameObject("Race obstacles");
         root.SetActive(false);
         root.transform.SetParent(race.transform, true);
-        root.AddComponent<PrefabLinks>().items.AddRange(source.items);
+        var items = root.AddComponent<PrefabLinks>().items;
+        foreach (var item in source.items)
+        {
+            if (customTrack || (item.from_go && item.from_go.GetComponentInChildren<Bonus>(true) is Bonus bonus &&
+                bonus.type == Bonus.BonusType.BonusKey))
+                items.Add(item);
+        }
         root.SetActive(true);
-        Debug.Log("[BCL Events] Spawned " + root.transform.childCount + " race obstacles on " + track.name);
+        return root;
     }
 
     private static bool IsFinite(Vector3 value)

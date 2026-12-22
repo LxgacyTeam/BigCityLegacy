@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -8,6 +8,10 @@ using static Values;
 
 internal static class DebugOnlyArgs
 {
+    internal static readonly bool CarNetworkDiagnostics = LegacyHelpers.isDebugBuild &&
+        LegacyCommandLine.GetRawProcessArgs().Any(arg =>
+            string.Equals(LegacyCommandLine.StripQuotes(arg), "-carNetworkDiagnostics", StringComparison.OrdinalIgnoreCase));
+
     private static bool _isDebug = LegacyHelpers.isDebugBuild;
     internal static bool noServerCarAggressiveSleep
     {

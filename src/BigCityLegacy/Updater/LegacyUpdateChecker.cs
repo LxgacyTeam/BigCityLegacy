@@ -209,6 +209,7 @@ internal static class LegacyUpdateChecker
             {
                 tag_name = ReadString(root, "tag_name"),
                 html_url = ReadString(root, "html_url"),
+                body = ReadString(root, "body"),
                 draft = (bool?)root["draft"] ?? false,
                 prerelease = (bool?)root["prerelease"] ?? false,
                 assets = ReadAssets(root["assets"])
@@ -306,6 +307,7 @@ internal static class LegacyUpdateChecker
             LatestVersion = remoteVersion.ToString(),
             TagName = release.tag_name,
             ReleaseUrl = releaseUrl,
+            ReleaseNotes = release.body,
             DownloadUrl = downloadUrl,
             IsCurrentBuildPrerelease = BigCityLegacyPlugin.IsPrerelease
         };
@@ -356,6 +358,7 @@ internal sealed class LegacyReleaseResponse
 {
     public string tag_name;
     public string html_url;
+    public string body;
     public bool draft;
     public bool prerelease;
     public LegacyReleaseAsset[] assets;
@@ -375,6 +378,7 @@ internal sealed class LegacyUpdateInfo
     public string LatestVersion;
     public string TagName;
     public string ReleaseUrl;
+    public string ReleaseNotes;
     public string DownloadUrl;
     public bool IsCurrentBuildPrerelease;
 }

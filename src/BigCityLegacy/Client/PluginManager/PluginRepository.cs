@@ -156,6 +156,7 @@ internal static class PluginManagerSettings
     static int I(string k, int d = 0) => UnityEngine.PlayerPrefs.GetInt(Prefix + k, d);
     static void S(string k, int v)
     {
+        if (UnityEngine.PlayerPrefs.HasKey(Prefix + k) && I(k) == v) return;
         UnityEngine.PlayerPrefs.SetInt(Prefix + k, v);
         UnityEngine.PlayerPrefs.Save();
     }
@@ -163,17 +164,24 @@ internal static class PluginManagerSettings
     static string T(string k) => UnityEngine.PlayerPrefs.GetString(Prefix + k, "");
     static void W(string k, string v)
     {
+        if (T(k) == v) return;
         UnityEngine.PlayerPrefs.SetString(Prefix + k, v);
         UnityEngine.PlayerPrefs.Save();
     }
 
+    internal static bool ShowApiDetails { get => I("showApiDetails") != 0; set => S("showApiDetails", value ? 1 : 0); }
     internal static bool ShowIncompatible { get => I("showIncompatible") != 0; set => S("showIncompatible", value ? 1 : 0); }
     internal static int ManifestCache { get => Math.Max(0, Math.Min(2, I("manifestCache", 1))); set => S("manifestCache", value); }
-    internal static bool PreloadManifests { get => I("preloadManifests") != 0; set => S("preloadManifests", value ? 1 : 0); }
+    internal static bool PreloadManifests { get => I("preloadManifests", 1) != 0; set => S("preloadManifests", value ? 1 : 0); }
     internal static string EmulatePlatform { get => T("emulatePlatform"); set => W("emulatePlatform", value); }
     internal static string EmulateVersion { get => T("emulateVersion"); set => W("emulateVersion", value); }
-    internal static bool Startup { get => I("startup") != 0; set => S("startup", value ? 1 : 0); }
-    internal static bool Notify { get => I("notify") != 0; set => S("notify", value ? 1 : 0); }
+    internal static bool NotifyNew { get => I("notifyNew") != 0; set => S("notifyNew", value ? 1 : 0); }
+    internal static bool NotifyUpdates { get => I("notify", 1) != 0; set => S("notify", value ? 1 : 0); }
+    internal static bool BadgeNew { get => I("badgeNew", 1) != 0; set => S("badgeNew", value ? 1 : 0); }
+#if DEBUG
+    internal static bool ForceBadge { get => I("forceBadge") != 0; set => S("forceBadge", value ? 1 : 0); }
+#endif
+    internal static bool BadgeUpdates { get => I("badgeUpdates", 1) != 0; set => S("badgeUpdates", value ? 1 : 0); }
     internal static bool Force { get => I("force") != 0; set => S("force", value ? 1 : 0); }
     internal static bool Custom { get => I("custom") != 0; set => S("custom", value ? 1 : 0); }
     internal static bool Local { get => I("local") != 0; set => S("local", value ? 1 : 0); }

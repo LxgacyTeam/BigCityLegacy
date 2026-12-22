@@ -28,6 +28,7 @@ Source and archives may live elsewhere. Relative URLs resolve from the repositor
   "version": "1.0.0",
   "author": "Author",
   "minimumBclVersion": "1.5.0",
+  "dependencies": ["com.example.library"],
   "featureLevel": "ClientOptional",
   "apiProtocolVersion": 1,
   "pluginProtocolVersion": 7,
@@ -53,6 +54,7 @@ Source and archives may live elsewhere. Relative URLs resolve from the repositor
 | website | Project website. |
 | readmeRu / readmeEn / preview | Description/image URLs. |
 | platforms | ["universal"] for plugins, or a nonempty distinct subset of win/linux/macos. Vehicles require explicit platforms. |
+| dependencies | Optional array of BepInPlugin GUIDs. Plugin Manager queues missing dependencies from the repository with the requested package. |
 | github / codeberg | Download objects with universal, win, linux, macos. Primary links are required for supported platforms; alternate links are optional. |
 | minimumBclVersion | Optional minimum BCL product version for installation. |
 | featureLevel / apiProtocolVersion / pluginProtocolVersion | API metadata for the manager; must agree with the index. Does not replace code attributes. |

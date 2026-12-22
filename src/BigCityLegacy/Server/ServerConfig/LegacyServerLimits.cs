@@ -6,6 +6,9 @@ internal static class LegacyServerLimits
 {
     internal const int DefaultMaxCars = 100;
     internal const int DefaultMaxNikLength = 20;
+    internal const int DefaultMaxChatLength = 60;
+    internal const int MaximumChatLength = 1024;
+    internal static int MaxChatLength { get; private set; } = DefaultMaxChatLength;
     internal const int DefaultMaxCarsByPlayer = 15;
     // 0 means unlimited
 
@@ -26,23 +29,31 @@ internal static class LegacyServerLimits
         int previousMaxCars = MaxCars;
         int previousMaxCarsByPlayer = MaxCarsByPlayer;
         int previousMaxNikLength = MaxNikLength;
+        int previousMaxChatLength = MaxChatLength;
 
         MaxBombs = ReadLimit(args, "-maxBombs", 1000);
         MaxBombsByPlayer = ReadLimit(args, "-maxBombsByPlayer", 100);
         MaxCars = ReadLimit(args, "-maxCars", DefaultMaxCars);
         MaxCarsByPlayer = ReadLimit(args, "-maxCarsByPlayer", DefaultMaxCarsByPlayer);
         MaxNikLength = ReadLimit(args, "-maxNikLength", DefaultMaxNikLength);
+        MaxChatLength = Mathf.Clamp(ReadLimit(args, "-maxChatLength", DefaultMaxChatLength), 1, MaximumChatLength);
 
-        if (!initialized || previousMaxBombs!=MaxBombs || previousMaxBombsByPlayer!=MaxBombsByPlayer || previousMaxCars != MaxCars || previousMaxCarsByPlayer != MaxCarsByPlayer || previousMaxNikLength != MaxNikLength)
+        if (!initialized || previousMaxBombs!=MaxBombs || previousMaxBombsByPlayer!=MaxBombsByPlayer || previousMaxCars != MaxCars || previousMaxCarsByPlayer != MaxCarsByPlayer || previousMaxNikLength != MaxNikLength || previousMaxChatLength != MaxChatLength)
         {
             initialized = true;
             LegacyServerConsole.LogAfterConsoleInit(
                 "Server limits: maxCars=" + FormatLimit(MaxCars) +
                 ", maxCarsByPlayer=" + FormatLimit(MaxCarsByPlayer) +
-                ", maxNikLength=" + FormatLimit(MaxNikLength) + ", maxBombs=" + FormatLimit(MaxBombs) + ", maxBombsByPlayer=" + FormatLimit(MaxBombsByPlayer),
+                ", maxNikLength=" + FormatLimit(MaxNikLength) + ", maxChatLength=" + MaxChatLength + ", maxBombs=" + FormatLimit(MaxBombs) + ", maxBombsByPlayer=" + FormatLimit(MaxBombsByPlayer),
                 LogType.Log
             );
         }
+    }
+
+    internal static string LimitChat(string text)
+    {
+        string value = NetManagerTools.RemoveRitchText(text ?? string.Empty) ?? string.Empty;
+        return value.Length > MaxChatLength ? TruncateUtf16Safely(value, MaxChatLength) : value;
     }
 
     internal static string SanitizeNikName(string rawNikName)

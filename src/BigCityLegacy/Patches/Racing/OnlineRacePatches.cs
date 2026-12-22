@@ -1,9 +1,16 @@
 using HarmonyLib;
+using System;
 using UnityEngine;
 
 [HarmonyPatch]
 internal static class OnlineRacePatches
 {
+    [HarmonyPatch(typeof(NetRace), "OnStartServer"), HarmonyPostfix]
+    private static void SetRaceCarPool(NetRace __instance)
+    {
+        if (NetManager.isServer) LegacyRaceCarPool.Apply(__instance);
+    }
+
     [HarmonyPatch(typeof(NetRace), "PlayerTryChangeCar")]
     [HarmonyPrefix]
     private static void SelectStockCar(ref string xmlCar)
@@ -13,9 +20,22 @@ internal static class OnlineRacePatches
 
     [HarmonyPatch(typeof(NetRace), "AddCarToUser")]
     [HarmonyPrefix]
-    private static void SpawnStockCar(NetRace.Racer racer)
+    private static void SpawnStockCar(NetRace.Racer racer, out (string Name, string Xml) __state)
     {
-        racer.data.carXml = LegacyRaceCarRules.StockWithPaint(racer.data.carXml);
+        string name = racer.data.carName;
+        string xml = LegacyRaceCarRules.StockWithPaint(racer.data.carXml);
+        __state = (name, xml);
+        LegacyCarBundles.Plugin.PrepareDelivery(ref name, ref xml);
+        racer.data.carName = name;
+        racer.data.carXml = xml;
+    }
+
+    [HarmonyPatch(typeof(NetRace), "AddCarToUser")]
+    [HarmonyFinalizer]
+    private static void RestoreLobbySelection(NetRace.Racer racer, (string Name, string Xml) __state)
+    {
+        racer.data.carName = __state.Name;
+        racer.data.carXml = __state.Xml;
     }
 
     [HarmonyPatch(typeof(NetControl), "SetXmlDataServer")]
@@ -31,6 +51,7 @@ internal static class OnlineRacePatches
                 if (player is NetRace.Racer racer && racer.takeCar == __instance)
                 {
                     setXmlData = LegacyRaceCarRules.StockWithPaint(setXmlData);
+                    LegacyCarBundles.Plugin.PreserveNetworkModel(__instance, ref setXmlData);
                     return;
                 }
         }

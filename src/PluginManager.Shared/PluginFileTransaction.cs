@@ -16,14 +16,14 @@ internal static class PluginFileTransaction
             return BitConverter.ToString(h.ComputeHash(s)).Replace("-", "");
     }
 
-    internal static string Resolve(string root, string path)
+    internal static string Resolve(string root, string path, bool coreMigration = false)
     {
         path = (path ?? "").Replace('\\', '/');
         if (path.Length == 0 || path.Split('/').Any(x => x == ".." || x == "." || x.Contains(":") || x.EndsWith(".") || x.EndsWith(" ")) || Path.IsPathRooted(path))
             throw new IOException("Invalid relative path: " + path);
         if (!(path.StartsWith("BepInEx/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("BigCityLegacy/", StringComparison.OrdinalIgnoreCase)))
             throw new IOException("Path outside plugin roots: " + path);
-        if (path.Equals("BepInEx/patchers/BigCityLegacy.PluginManager.Preloader.dll", StringComparison.OrdinalIgnoreCase) || path.StartsWith("BepInEx/plugins/BigCityLegacy/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("BigCityLegacy/plugin-manager/", StringComparison.OrdinalIgnoreCase))
+        if (path.Equals("BepInEx/patchers/BigCityLegacy.PluginManager.Preloader.dll", StringComparison.OrdinalIgnoreCase) || (!coreMigration && path.StartsWith("BepInEx/plugins/BigCityLegacy/", StringComparison.OrdinalIgnoreCase)) || path.StartsWith("BigCityLegacy/plugin-manager/", StringComparison.OrdinalIgnoreCase))
             throw new IOException("Reserved manager path.");
         string result = Path.GetFullPath(Path.Combine(root, path));
         string prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -37,7 +37,7 @@ internal static class PluginFileTransaction
 
     internal static void Apply(string root) => ApplyAt(root, Path.Combine(root, "BigCityLegacy/plugin-manager"));
 
-    internal static void ApplyAt(string root, string state)
+    internal static void ApplyAt(string root, string state, bool coreMigration = false)
     {
         string plan = Path.Combine(state, "apply.xml"), backup = Path.Combine(state, "rollback");
         if (!File.Exists(plan))
@@ -57,7 +57,7 @@ internal static class PluginFileTransaction
         var ids = new HashSet<string>();
         foreach (var f in files)
         {
-            string target = Resolve(root, f.GetAttribute("path"));
+            string target = Resolve(root, f.GetAttribute("path"), coreMigration);
             if (!seen.Add(target))
                 throw new IOException("Duplicate target.");
             string id = f.GetAttribute("id");
@@ -69,7 +69,7 @@ internal static class PluginFileTransaction
         {
             foreach (var f in files)
             {
-                string target = Resolve(root, f.GetAttribute("path")), saved = Path.Combine(backup, f.GetAttribute("id"));
+                string target = Resolve(root, f.GetAttribute("path"), coreMigration), saved = Path.Combine(backup, f.GetAttribute("id"));
                 if (f.GetAttribute("old") == "missing")
                 {
                     if (File.Exists(target))
@@ -99,7 +99,7 @@ internal static class PluginFileTransaction
 
         foreach (var f in files)
         {
-            string target = Resolve(root, f.GetAttribute("path"));
+            string target = Resolve(root, f.GetAttribute("path"), coreMigration);
             if (Hash(target) != f.GetAttribute("old"))
                 throw new IOException("File changed since queue preparation: " + target);
             if (File.Exists(target))
@@ -120,7 +120,7 @@ internal static class PluginFileTransaction
         Directory.CreateDirectory(backup);
         foreach (var f in files)
         {
-            string target = Resolve(root, f.GetAttribute("path"));
+            string target = Resolve(root, f.GetAttribute("path"), coreMigration);
             if (File.Exists(target))
                 File.Copy(target, Path.Combine(backup, f.GetAttribute("id")), true);
         }
@@ -130,7 +130,7 @@ internal static class PluginFileTransaction
         {
             foreach (var f in files)
             {
-                string target = Resolve(root, f.GetAttribute("path"));
+                string target = Resolve(root, f.GetAttribute("path"), coreMigration);
                 if (f.GetAttribute("source") == "")
                 {
                     if (File.Exists(target))
@@ -161,7 +161,7 @@ internal static class PluginFileTransaction
         Finish(state, plan);
     }
 
-    internal static void WritePlan(string root, string state, Dictionary<string, string> changes)
+    internal static void WritePlan(string root, string state, Dictionary<string, string> changes, bool coreMigration = false)
     {
         string staging = Path.Combine(state, "staging") + Path.DirectorySeparatorChar;
         var xml = new XmlDocument();
@@ -173,7 +173,7 @@ internal static class PluginFileTransaction
             var file = xml.CreateElement("file");
             file.SetAttribute("id", (id++).ToString());
             file.SetAttribute("path", change.Key);
-            file.SetAttribute("old", Hash(Resolve(root, change.Key)));
+            file.SetAttribute("old", Hash(Resolve(root, change.Key, coreMigration)));
             file.SetAttribute("source", change.Value == null ? "" : change.Value.Substring(staging.Length));
             file.SetAttribute("sha", change.Value == null ? "" : Hash(change.Value));
             operations.AppendChild(file);

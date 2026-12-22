@@ -195,6 +195,7 @@ internal static class LegacyServerConfig
             if (key.Equals("-mlog", StringComparison.OrdinalIgnoreCase))
                 throw Error(i, "mlog is a launch-argument-only option.");
             if (key.Equals("-bend_GameServer", StringComparison.OrdinalIgnoreCase) ||
+                key.Equals("-carNetworkDiagnostics", StringComparison.OrdinalIgnoreCase) ||
                 key.StartsWith("-noServerObject", StringComparison.OrdinalIgnoreCase) ||
                 key.StartsWith("-noServerCpu", StringComparison.OrdinalIgnoreCase) ||
                 key.StartsWith("-noServerCar", StringComparison.OrdinalIgnoreCase) ||
@@ -228,11 +229,15 @@ internal static class LegacyServerConfig
                  key.Equals("-chatLogging", StringComparison.OrdinalIgnoreCase) ||
                  key.Equals("-playersLogging", StringComparison.OrdinalIgnoreCase) ||
                  key.Equals("-playersLogPlugins", StringComparison.OrdinalIgnoreCase) ||
+                 key.Equals("-raceUseCustomCars", StringComparison.OrdinalIgnoreCase) ||
                  key.Equals("-requireFingerprint", StringComparison.OrdinalIgnoreCase) ||
                  key.StartsWith("-no", StringComparison.OrdinalIgnoreCase)) && !(value is bool))
                 throw Error(i, key + " must be a boolean.");
-            if ((key.Equals("-logsDir", StringComparison.OrdinalIgnoreCase) || key.Equals("-pluginsPolicy", StringComparison.OrdinalIgnoreCase) || key.Equals("-alerts", StringComparison.OrdinalIgnoreCase)) && !(value is string))
+            if (new[] { "-logsDir", "-pluginsPolicy", "-alerts", "-vehiclesDir", "-lang", "-raceCarPools" }.Contains(key, StringComparer.OrdinalIgnoreCase) && !(value is string))
                 throw Error(i, key + " must be a string.");
+            if (key.Equals("-maxChatLength", StringComparison.OrdinalIgnoreCase) &&
+                (!(value is long) || (long)value < 1 || (long)value > LegacyServerLimits.MaximumChatLength))
+                throw Error(i, "maxChatLength must be an integer in 1..1024.");
             if (key.Equals("-logLevel", StringComparison.OrdinalIgnoreCase))
             {
                 if (!(value is string)) throw Error(i, "logLevel must be a string.");
@@ -335,7 +340,8 @@ internal static class LegacyServerConfig
             else
             {
                 string value = Convert.ToString(item.Value, CultureInfo.InvariantCulture);
-                if (!string.IsNullOrEmpty(value)) result.Add(item.Key + ":" + value);
+                if (!string.IsNullOrEmpty(value) || item.Key.Equals("-lang", StringComparison.OrdinalIgnoreCase))
+                    result.Add(item.Key + ":" + value);
             }
         }
         return result.ToArray();
@@ -362,5 +368,5 @@ internal static class LegacyServerConfig
         }
         return result;
     }
-    internal const string DefaultText = "# BigCityLegacy server configuration. CLI arguments override these values. \n# Keys match launch options without the leading '-'.\n\n[server]\nport = 7800\nmaxConn = 16\nMode = \"None\"\nlang = \"en\"\nmaxCars = 100\nmaxCarsByPlayer = 15\nmaxBombs = 1000\nmaxBombsByPlayer = 100\nmaxVinylLayers = 1024\nCarSpawnTimeout = 1000\nmaxNikLength = 20\nidleKickTimeout = \"120s\"\ndisconnectedKickTimeout = \"30s\"\nnoChatEvents = false\nnoKillChat = false\nnoCsDamageCooldown = false\nglobalDamageCooldown = false\nnoXmlValidation = false\ncarNetworkDiagnostics = false\nuseVanillaRespawn = false\nrequireFingerprint = false\n\n[plugins]\nnoPluginsPolicyAndAlerts = false\n\n[mirror]\nmasterServer = true\nmasterPort = 35000\nmasterDebug = false\n\n[files]\n# Relative paths resolve from the game directory. Empty values use defaults.\nserversList = ''\neventsDir = ''\nrespawnPoints = ''\nbanList = ''\npluginsPolicy = ''\nalerts = ''\n\n[console]\nnoServerConsole = false\nnoServerCli = false\nverboseServerConsole = false\nnoUpdCheck = false\n\n[logging]\n# Empty logsDir uses BigCityLegacy/logs; relative paths resolve from the game directory.\nlogsDir = ''\nnoLogging = false\nchatLogging = false\nplayersLogging = false\nplayersLogPlugins = false\nlogLevel = \"Log\"\ncsDiagnostics = false\ncsDiagnosticsMaxShotsPerSecond = 60\n";
+    internal const string DefaultText = "# BigCityLegacy server configuration. CLI arguments override these values. \n# Keys match launch options without the leading '-'.\n\n[server]\nport = 7800\nmaxConn = 16\nMode = \"None\"\nlang = \"en\"\nmaxCars = 100\nmaxCarsByPlayer = 15\nmaxBombs = 1000\nmaxBombsByPlayer = 100\nmaxVinylLayers = 1024\nCarSpawnTimeout = 1000\nmaxNikLength = 20\nmaxChatLength = 60\nidleKickTimeout = \"120s\"\ndisconnectedKickTimeout = \"30s\"\nnoChatEvents = false\nnoKillChat = false\nnoCsDamageCooldown = false\nglobalDamageCooldown = false\nnoXmlValidation = false\nraceUseCustomCars = false\nuseVanillaRespawn = false\nrequireFingerprint = false\n\n[plugins]\nnoPluginsPolicyAndAlerts = false\n\n[mirror]\nmasterServer = true\nmasterPort = 35000\nmasterDebug = false\n\n[files]\n# Relative paths resolve from the game directory. Empty values use defaults.\nserversList = ''\nvehiclesDir = ''\neventsDir = ''\nraceCarPools = ''\nrespawnPoints = ''\nbanList = ''\npluginsPolicy = ''\nalerts = ''\n\n[console]\nnoServerConsole = false\nnoServerCli = false\nverboseServerConsole = false\nnoUpdCheck = false\n\n[logging]\n# Empty logsDir uses BigCityLegacy/logs; relative paths resolve from the game directory.\nlogsDir = ''\nnoLogging = false\nchatLogging = false\nplayersLogging = false\nplayersLogPlugins = false\nlogLevel = \"Log\"\ncsDiagnostics = false\ncsDiagnosticsMaxShotsPerSecond = 60\n";
 }

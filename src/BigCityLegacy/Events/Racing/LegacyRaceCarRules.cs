@@ -1,16 +1,8 @@
 using System;
 using System.Xml;
-using BepInEx.Configuration;
 
 internal static class LegacyRaceCarRules
 {
-    private static ConfigEntry<bool> nitroPurchase;
-    internal static bool AllowNitroPurchase => nitroPurchase == null || nitroPurchase.Value;
-    internal static void Configure(ConfigFile config)
-    {
-        nitroPurchase = config.Bind("OnlineRace", "AllowNitroPurchase", true,
-            "Allow buying nitro during online races hosted by this server.");
-    }
     internal static string StockWithPaint(string xml)
     {
         if (string.IsNullOrEmpty(xml)) return string.Empty;

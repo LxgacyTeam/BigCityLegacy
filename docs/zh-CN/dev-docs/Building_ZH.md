@@ -16,7 +16,7 @@ cd BigCityLegacy
 dotnet build -c Release -p:GameDir="path\to\game\dir" -p:CopyToPlugins=true
 ```
 
-Release 构建会在 `bin/Release` 中生成 `BigCityLegacy-<版本>-win.zip` 和 `BigCityLegacy-<版本>-linux.zip`。使用 `-c Debug` 会在 `bin/Debug` 中生成以 `-debug-win.zip` 和 `-debug-linux.zip` 结尾的压缩包。每种配置下，两个平台共用一个内置两种平台 NavMesh 数据的 DLL。将对应平台的压缩包解压到已安装 BepInEx 的游戏根目录。若只需编译而无需打包，请传入 `-p:CreateReleasePackages=false`。
+运行 `./Publish.ps1 -GameDir <游戏目录>` 将生成 `bin/BigCityLegacy-<版本>.zip`。参数 `-Configuration Debug` 会在压缩包名称中加上 `-debug`。Windows 和 Linux 共用同一压缩包，内含服务器配置模板、活动和启动脚本。将它解压到已安装 BepInEx 的游戏目录。
 
 > [!NOTE]
 > 在 Visual Studio 中打开项目时，请务必在每个 `.csproj` 文件的 `<GameDir>` 属性中设置游戏根目录的路径。之后，所有必需的 Unity 和 BepInEx 程序集都会自动添加为引用。

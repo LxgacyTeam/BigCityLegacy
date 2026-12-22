@@ -18,6 +18,7 @@ internal static class LegacyPluginManifest
     internal const string Attribute = "BCLPluginsV1";
     internal const string VersionAttribute = "BCLVersion";
     internal const string ManagerInstallAttribute = "BCLManagerV1";
+    private const string ChatLengthAttribute = "BCLChatLengthV1";
     internal const int MaxPlugins = 256, MaxBytes = 20000, MaxXmlBytes = 30000;
     private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
     internal static string Encode(IList<LegacyPluginRecord> records)
@@ -94,6 +95,7 @@ internal static class LegacyPluginManifest
         if(controllable) document.DocumentElement.SetAttribute(LegacyActivationReport.Attribute,LegacyActivationReport.Encode(records));
         document.DocumentElement.SetAttribute(LegacyApiCapabilities.Attribute, Convert.ToBase64String(LegacyApiCapabilities.EncodeBytes(records, BigCityLegacy.Api.LegacyPluginApi.TransportProtocolVersion)));
         document.DocumentElement.SetAttribute(ManagerInstallAttribute, "1");
+        document.DocumentElement.SetAttribute(ChatLengthAttribute, "1");
         string result = document.OuterXml;
         if (Utf8.GetByteCount(result) > MaxXmlBytes) throw new FormatException("Player XML and plugin manifest exceed 30000 bytes.");
         return result;
@@ -103,9 +105,15 @@ internal static class LegacyPluginManifest
     internal static List<LegacyPluginRecord> Extract(ref string xml, out bool advertised, out string bclVersion, out int transportProtocol)
     { return Extract(ref xml, out advertised, out bclVersion, out transportProtocol, out _); }
     internal static List<LegacyPluginRecord> Extract(ref string xml, out bool advertised, out string bclVersion, out int transportProtocol, out bool managerInstall)
+        => Extract(ref xml, out advertised, out bclVersion, out transportProtocol, out managerInstall, out _);
+
+    internal static List<LegacyPluginRecord> Extract(ref string xml, out bool advertised, out string bclVersion,
+        out int transportProtocol, out bool managerInstall, out bool chatLength)
     {
         transportProtocol = 0; managerInstall = false;
         var document = LoadXml(xml); advertised = document.DocumentElement.HasAttribute(Attribute);
+        chatLength = advertised && document.DocumentElement.GetAttribute(ChatLengthAttribute) == "1";
+        document.DocumentElement.RemoveAttribute(ChatLengthAttribute);
         if (document.DocumentElement.HasAttribute(ManagerInstallAttribute))
         {
             if (!advertised || document.DocumentElement.GetAttribute(ManagerInstallAttribute) != "1") throw new FormatException("Invalid manager capability.");
