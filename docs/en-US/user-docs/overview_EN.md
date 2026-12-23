@@ -1,56 +1,73 @@
 # Overview
 
-**BigCityLegacy (BCL)** is a MadOut2 BigCityOnline mod for offline play and community-hosted multiplayer. It installs as a BepInEx 5 plugin. Full support targets PC game version 9.4.
+**BigCityLegacy (BCL)** is a mod for the Steam version of MadOut2 BigCityOnline. It restores offline play and game functionality, and adds new features. It installs as a BepInEx 5 plugin.
 
-## Features and capabilities in detail
+## Features
 
-Single-player works without the original online services. Multiplayer offers FreeRoam, RP, racing, parkour, Cops vs Bandits and Survival. Game servers can run headless on Windows and Linux. Use LegacyEventEditor to create tracks and arenas. [Server guide](server_EN.md) · [Events guide](events_EN.md)
+- Play fully offline without requiring a connection to the original online servers.
+- Run the game as a server and join it through a dedicated menu. The server offers multiple game modes, flexible configuration, and an interactive CLI. See the [server guide](server_EN.md).
+- Join the project's public multiplayer servers as soon as the mod is installed.
+- Host the main game modes: FreeRoam, RP, Race, Parkour, Cops vs Bandits, and Survival.
+- Use the server CLI and administration tools to ban or kick players, set restrictions, clear items, send messages, and manage configuration files. See the [server guide](server_EN.md).
+- Run a Mirror server to provide clients with a server list and server status. See the [server guide](server_EN.md).
+- Create custom tracks and venues for online Race, Parkour, Cops vs Bandits, and Survival events.
+- Use a shared plugin ecosystem and the BCL Plugin API.
+- Create and load custom vehicle models with [Legacy Car Porting Toolkit](https://github.com/LxgacyTeam/LegacyCarPortingToolkit).
+- Download and update plugins and vehicles from the official repository through the built-in Plugin Manager.
+- Receive automatic updates.
+- Build draggable windows and styled UI controls with LegacyUIFramework.
+- Play with fixes and additions to the original game, including:
+  - A working Antilopa L tow truck.
+  - Route guidance to a waypoint on the minimap.
+  - A typing indicator beside player names online.
+  - Character head movement in multiplayer.
+  - Obstacle checks when entering and exiting vehicles.
+  - A configurable visibility distance for messages.
+  - Additional options for the stock HUD.
+  - A kill feed in CS and CS_Sur.
+  - Graphics settings for options previously hidden or unavailable.
+  - Improved respawning after death and damage cooldown.
+  - Further fixes and gameplay improvements in Race, RaceParcur, CS, and CS_Sur.
 
-When a BCL update is available, the client displays an update window. On Windows it can launch the installer. On other platforms it can open the archive link.
+This list covers the main features and leaves out some smaller fixes and improvements.
 
-### Plugin manager and vehicles
+### Plugin Manager and vehicles
 
-Open **Plugin Manager** from the main menu. You can configure the button location in the manager. Use the search fields in **Installed** and **Repository** to find plugins and vehicles. Install, update and remove actions go into the **Queue**. Click **Queued** again on a plugin's page to remove its action.
+Use the in-game **Plugin Manager** to install and manage plugins and vehicle models. Download packages from the [official repository](https://github.com/LxgacyTeam/community-plugins) in the **Repository** tab. The **Installed** tab lets you remove or disable packages, change their settings, and view their details. Install, update, and removal actions are added to the **Queue**.
 
-**Apply all** downloads and stages the packages. When a restart is required, the manager lets you restart now or later. During gameplay it displays a hint and offers to restart the next time you open the manager. Installed plugins that register Native UI settings have a settings button. The **Controls** tab contains their hotkeys and launcher visibility options.
+**Apply all** downloads and prepares the packages. The manager lets you know when an operation requires a restart. During gameplay it displays a hint and offers to restart the next time you open the manager. Settings for plugins that support Native UI are accessible from the installed plugin list.
 
-Manager settings control manifest caching and preloading. The default cache keeps manifests, README files and previews until restart, and preloading is enabled. Badges for available updates and new plugins are enabled. Startup update notifications are on by default, and startup notifications for new plugins can be enabled separately.
+Press **~** to open Plugin Launcher and access menus for plugins with their own interface. You can reassign the key in the controls settings.
 
-BCL includes the vehicle loader. To install a model manually, place its ZIP in `BigCityLegacy/vehicles`. Models from the repository can be installed and disabled in the manager. When you join a server, the manager can offer to install a missing required plugin from the selected repository. [Server plugin policy](server_EN.md#plugin-admission-and-bcl-version)
+The manager can notify you of available updates and new packages. Use its settings to configure notifications, manifest caching, and preloading.
 
-### Map and controls
+To install a vehicle ZIP manually, place it in `BigCityLegacy/vehicles`. Vehicles from the repository can be installed and disabled in the manager. When you join a server, the manager can offer to install a missing required plugin from the selected repository. See the [server plugin policy](server_EN.md#plugin-admission-and-bcl-version).
+
+### Hotkeys
 
 | Default key | Action |
 | --- | --- |
 | `M` | Tap to open or close the map over gameplay. Hold to display it until release. Use Back or Esc to close it. |
 | `~` (`BackQuote`) | Open Plugin Launcher. Right-click an entry to pin it at the top. |
-| `F1` | Toggle the HUD. The phone and full-screen map remain available. |
+| `F1` | Toggle the HUD. |
 | `F5` | Change the weather. |
 | `F6` | Spawn the last vehicle selected in the garage or phone, according to the player setting. Online, the server spawn interval applies. |
-| `F12` | Disconnect from the game server. |
+| `F12` | Open the dialog for disconnecting from the game server. |
 
-Change BCL hotkeys under **Keyboard**. While using the free camera, **Esc** opens the game menu and keeps free camera mode active.
-
-In **Player** settings, **Show minimap** offers Off, Right and Left. **Minimap size** sets the minimap and weapon display to normal or 75%. A waypoint can display a route on the minimap.
-
-**Message distance limit** applies to messages above players. Choose Off, 250 m, 500 m (default) or 1000 m. Messages fade near the limit and are hidden in the garage whenever the limit is enabled. **Check obstacles when entering vehicles** checks the space around doors. When blocked, the character enters without the animation and can exit onto a clear spot on the roof when one is available. The **Character head movement** setting in the same section controls remote players' head movement.
-
-### Graphics
-
-**Fullscreen mode** (Windowed, Borderless window, Fullscreen) and **Camera FOV** are at the top of **Graphics**. FOV changes are visible immediately in the preview. **Reflections (SSR)** can be set independently of color correction. **Ground LOD** controls the distant ground mesh. The same section includes VSync, the FPS limit and the character shadow.
+Change key bindings under **Keyboard**. While using the free camera, **Esc** opens the game menu and keeps free camera mode active.
 
 ## Launch arguments
 
-Pass arguments to the game executable. Use `-key:value` syntax and double-quote values containing spaces. For server options and startup examples, see the [server guide](server_EN.md).
+Pass arguments to the game executable. Use the `-key:value` format and put values containing spaces in double quotes.
 
 ### Client arguments
 
 | Argument | Purpose |
 | --- | --- |
-| `-connectIP:<address>`, `-connectPort:<port>` | Set the direct-connect address and game port. |
+| `-connectIP:<address>`, `-connectPort:<port>` | Set the address and port for direct connection. |
 | `-useMaster`, `-masterIP:<address>`, `-masterPort:<port>` | Use the saved or specified Mirror for the server list. |
-| `-onlineVersion:<number>` | Select the client online protocol version, capped at 95 in BCL 1.5.0. |
-| `-forceFullMode`, `-forceCompatMode` | Override the automatic choice of full or compatibility mode. |
+| `-onlineVersion:<number>` | Set the client's online protocol version. BCL 1.5.0 caps this at 95. |
+| `-forceFullMode`, `-forceCompatMode` | Force full mode or compatibility mode. |
 | `-noUpdCheck` | Skip the update check at startup. |
 | `-perfmon` | Enable the performance monitor. |
 
@@ -61,16 +78,22 @@ game.exe -useMaster -masterIP:mirror.example.org -masterPort:35000
 
 ### Server arguments
 
-The server reads `BigCityLegacy/config/ServerConfig.toml`. Launch it with `-bend_GameServer` and use `-serverConfig:<path>` to select another configuration. [Configure and start a server](server_EN.md#start-the-server)
+> [!NOTE]
+> Server options and startup examples are available in the [server guide](server_EN.md).
 
-## Compatibility Mode
+The server reads `BigCityLegacy/config/ServerConfig.toml`. Launch it with `-bend_GameServer` and use `-serverConfig:<path>` to select another configuration file. See [Start the server](server_EN.md#start-the-server).
 
-BCL defaults to Compatibility Mode on game versions older than 9.4. This mode provides basic offline play. Multiplayer and the Plugin API require full mode on the supported game version.
+# Compatibility Mode
+
+BCL fully supports game version `9.4`, the latest Steam release. On older versions, it starts in Compatibility Mode and attempts to provide basic offline functionality.
+
+> [!WARNING]
+> Compatibility Mode is an early implementation. Stable operation of the game and its offline features is **not guaranteed**.
 
 ## Connecting to a server
 
-Under **Online**, select a server from the list or open **Connect to server**. Use **Connect to Master** to specify a Mirror and load its lobby list. Use **Direct connect** to enter a game server's address and port. The **Player** settings control which server list is loaded on startup.
+Under **Online**, select a server from the list or open **Connect to server**. Use **Connect to Master** to specify a Mirror and load its lobby list. Use **Direct connect** to enter the game server's address and port. The **Player** settings control how the server list is loaded on startup.
 
 ## Connection identifiers
 
-At startup BCL collects a minimal machine fingerprint without elevation and sends it only to the server you join. Available board, OS installation, system disk and physical NIC identifiers are packed in a reversibly encoded HEX string. Linux machine-id is sent only as a separate application-derived ID. Servers use this for bans; see the [server guide](server_EN.md#machine-bans) for details and limitations.
+At startup BCL collects a minimal machine fingerprint without elevation and sends it only to the server you join. It contains available identifiers for the motherboard, OS installation, system disk, and physical network adapters in a reversibly encoded hexadecimal string. The Linux machine ID is sent only as a separate application-derived ID. Servers use this data for bans. See the [server guide](server_EN.md#machine-bans) for details and limitations.
