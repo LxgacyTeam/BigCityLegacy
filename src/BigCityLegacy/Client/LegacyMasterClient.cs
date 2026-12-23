@@ -1,5 +1,7 @@
 using System;
 using System.Net;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Sockets;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -33,7 +35,10 @@ public class LegacyMasterClient
     private static void UpdateOfficialAddress()
     {
         if (!officialSelected) return;
-        var official = LegacyPublicMirror.Address;
+        var official = LegacyPublicMirror.Hosts.FirstOrDefault();
+        if (official == null) { masterHost = ""; masterPort = 0; cachedEndPoint = null; return; }
+        if (workingMirror != null && LegacyPublicMirror.Hosts.Any(host => host.Host == workingMirror.Host && host.Port == workingMirror.Port))
+            official = workingMirror;
         if (masterHost != official.Host || masterPort != official.Port)
         {
             masterHost = official.Host; masterPort = official.Port; cachedEndPoint = null;
@@ -217,6 +222,7 @@ public class LegacyMasterClient
 
     internal static void ResetListRequestTime()
     {
+        lastListRequest = -10f;
         IPEndPoint masterEndPoint = LegacyMasterClient.GetMasterEndPoint();
         if (masterEndPoint != null)
         {
@@ -224,157 +230,89 @@ public class LegacyMasterClient
         }
     }
 
-    internal static async Task<bend_MatchMaking.AnsverItem[]> RequestServerList()
+    private static LegacyMirrorAddress workingMirror;
+    private static Task<bend_MatchMaking.AnsverItem[]> listRequest;
+    private static float lastListRequest = -10f;
+    internal static bool ListRequestPending => listRequest != null && !listRequest.IsCompleted;
+
+    internal static Task<bend_MatchMaking.AnsverItem[]> RequestServerList()
     {
-        IPEndPoint masterEndPoint = LegacyMasterClient.GetMasterEndPoint();
-        bend_MatchMaking.AnsverItem[] array;
-        if (masterEndPoint == null)
-        {
-            LegacyMasterClient.DebugLog("RequestServerList aborted: masterEndPoint is null");
-            array = null;
-        }
-        else if (RequestUDP.isInRequest(masterEndPoint, "/match/list/", 2000f))
-        {
-            LegacyMasterClient.DebugLog("RequestServerList skipped: same request is active or throttled for " + masterEndPoint.ToString());
-            array = null;
-        }
-        else
-        {
-            LegacyMasterClient.ListRequest listRequest = new LegacyMasterClient.ListRequest
-            {
-                online_protocol_version = AlwaysOnline.onlineVersion,
-                userNetGuid = NetConnect.GetPrivateID(),
-                lang = Application.systemLanguage.ToString()
-            };
-            string text = JsonUtility.ToJson(listRequest);
-            LegacyMasterClient.DebugLog("RequestServerList -> " + masterEndPoint.ToString() + ", body=" + text);
-            RequestUDP requestUDP = await RequestUDP.AsyncRequestObj2Json(masterEndPoint, "/match/list/", listRequest, 10f);
-            if (requestUDP == null)
-            {
-                LegacyMasterClient.DebugLog("RequestServerList result: requestUDP is null");
-            }
-            else
-            {
-                LegacyMasterClient.DebugLog(string.Concat(new string[]
-                {
-                    "RequestServerList result: error=",
-                    requestUDP.isError.ToString(),
-                    ", complete=",
-                    requestUDP.isComplite.ToString(),
-                    ", len=",
-                    (requestUDP.result != null) ? requestUDP.result.Length.ToString() : "null",
-                    ", body=",
-                    LegacyMasterClient.Preview(requestUDP.result)
-                }));
-            }
-            if (requestUDP != null && requestUDP.isError == 0 && !string.IsNullOrEmpty(requestUDP.result))
-            {
-                try
-                {
-                    bend_MatchMaking.AnsverItem[] array2 = JsonHelper.FromJson<bend_MatchMaking.AnsverItem>(requestUDP.result);
-                    LegacyMasterClient.DebugLog("RequestServerList parsed count=" + ((array2 != null) ? array2.Length.ToString() : "null"));
-                    if (array2 != null)
-                    {
-                        for (int i = 0; i < array2.Length; i++)
-                        {
-                            LegacyMasterClient.DebugLog(string.Concat(new object[]
-                            {
-                                "Server[",
-                                i,
-                                "] guid=",
-                                array2[i].serverGUID,
-                                " group=",
-                                array2[i].playModeGroup,
-                                " desc=",
-                                array2[i].playModeDesc,
-                                " ip=",
-                                array2[i].ip,
-                                ":",
-                                array2[i].port,
-                                " players=",
-                                array2[i].playerCount,
-                                "/",
-                                array2[i].playersMaxCount,
-                                " canConnect=",
-                                array2[i].isCanConnect
-                            }));
-                        }
-                    }
-                    return array2;
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogError("Failed to parse master server list: " + ex.ToString() + "\n" + requestUDP.result);
-                }
-            }
-            array = null;
-        }
-        return array;
+        if (ListRequestPending) return listRequest;
+        if (Time.realtimeSinceStartup - lastListRequest < 2f) return Task.FromResult<bend_MatchMaking.AnsverItem[]>(null);
+        lastListRequest = Time.realtimeSinceStartup;
+        return listRequest = RequestServerListCore();
     }
 
-    internal static async Task<bend_MatchMaking.ConnectToGameServerAnswer> RequestConnect(string serverGUID, string selectModeGroup)
+    private static LegacyMirrorAddress[] Candidates(bool useWorkingMirror)
     {
-        IPEndPoint masterEndPoint = LegacyMasterClient.GetMasterEndPoint();
-        LegacyMasterClient.DebugLog(string.Concat(new string[]
+        LoadFromPrefsAndArgs();
+        if (!officialSelected) return new[] { new LegacyMirrorAddress { Host = masterHost, Port = masterPort } };
+        var ordered = LegacyPublicMirror.Hosts;
+        if (!useWorkingMirror || workingMirror == null) return ordered;
+        return ordered.OrderBy(host => host.Host == workingMirror.Host && host.Port == workingMirror.Port ? 0 : 1).ToArray();
+    }
+
+    private static async Task<IPAddress[]> Resolve(string host)
+    {
+        if (string.IsNullOrEmpty(host)) return Array.Empty<IPAddress>();
+        if (IPAddress.TryParse(host, out var address)) return new[] { address };
+        try
         {
-            "RequestConnect begin: serverGUID=",
-            serverGUID,
-            ", selectModeGroup=",
-            selectModeGroup,
-            ", endpoint=",
-            (masterEndPoint != null) ? masterEndPoint.ToString() : "null"
-        }));
-        bend_MatchMaking.ConnectToGameServerAnswer connectToGameServerAnswer;
-        if (masterEndPoint == null)
-        {
-            LegacyMasterClient.DebugLog("RequestConnect aborted: masterEndPoint is null");
-            connectToGameServerAnswer = null;
+            var lookup = Dns.GetHostAddressesAsync(host);
+            if (await Task.WhenAny(lookup, Task.Delay(2500)) != lookup) return Array.Empty<IPAddress>();
+            return (await lookup).Where(ip => ip.AddressFamily == AddressFamily.InterNetwork ||
+                ip.AddressFamily == AddressFamily.InterNetworkV6).Distinct().ToArray();
         }
-        else if (RequestUDP.isInRequest(masterEndPoint, "/match/try_connect_to_game_server/", 0f))
+        catch (SocketException error)
         {
-            LegacyMasterClient.DebugLog("RequestConnect skipped: same request already active");
-            connectToGameServerAnswer = null;
+            DebugLog("Mirror DNS " + host + ": " + error.Message);
+            return Array.Empty<IPAddress>();
         }
-        else
+    }
+
+    private static async Task<T> Request<T>(string path, object payload, bool preferWorking, Func<string, T> parse) where T : class
+    {
+        var candidates = Candidates(preferWorking);
+        foreach (var host in candidates)
         {
-            bend_MatchMaking.ConnectToGameServer connectToGameServer = new bend_MatchMaking.ConnectToGameServer
+            if (host.Port < 1 || host.Port > 65535) continue;
+            foreach (var ip in await Resolve(host.Host))
             {
-                token = bend_Client.getAcessToken,
-                serverGUID = (string.IsNullOrEmpty(serverGUID) ? "auto" : serverGUID),
-                userNetGuid = NetConnect.GetPrivateID(),
-                selectModeGroup = selectModeGroup,
-                online_protocol_version = AlwaysOnline.onlineVersion,
-                lang = Application.systemLanguage.ToString()
-            };
-            LegacyMasterClient.DebugLog("RequestConnect -> " + masterEndPoint.ToString() + ", body=" + JsonUtility.ToJson(connectToGameServer));
-            RequestUDP requestUDP = await RequestUDP.AsyncRequestObj2Json(masterEndPoint, "/match/try_connect_to_game_server/", connectToGameServer, 5f);
-            if (requestUDP != null)
-            {
-                LegacyMasterClient.DebugLog(string.Concat(new string[]
-                {
-                    "RequestConnect result: error=",
-                    requestUDP.isError.ToString(),
-                    ", len=",
-                    (requestUDP.result != null) ? requestUDP.result.Length.ToString() : "null",
-                    ", body=",
-                    LegacyMasterClient.Preview(requestUDP.result)
-                }));
-            }
-            if (requestUDP != null && requestUDP.isError == 0 && requestUDP.result != "fail_because_busy" && !string.IsNullOrEmpty(requestUDP.result))
-            {
+                var endpoint = new IPEndPoint(ip, host.Port);
+                if (RequestUDP.isInRequest(endpoint, path, 0f)) continue;
                 try
                 {
-                    return JsonUtility.FromJson<bend_MatchMaking.ConnectToGameServerAnswer>(requestUDP.result);
+                    var reply = await RequestUDP.AsyncRequestObj2Json(endpoint, path, payload, candidates.Length > 1 ? 3f : 10f);
+                    if (reply == null || reply.isError != 0 || string.IsNullOrWhiteSpace(reply.result)) continue;
+                    var result = parse(reply.result);
+                    if (result == null) continue;
+                    if (officialSelected) workingMirror = host;
+                    return result;
                 }
-                catch (Exception ex)
-                {
-                    Debug.LogError("Failed to parse master connect answer: " + ex.ToString() + "\n" + requestUDP.result);
-                }
+                catch (Exception ex) { DebugLog("Mirror " + endpoint + " " + path + ": " + ex.Message); }
             }
-            connectToGameServerAnswer = null;
         }
-        return connectToGameServerAnswer;
+        return null;
     }
+
+    private static Task<bend_MatchMaking.AnsverItem[]> RequestServerListCore() => Request(
+        "/match/list/", new ListRequest
+        {
+            online_protocol_version = AlwaysOnline.onlineVersion,
+            userNetGuid = NetConnect.GetPrivateID(),
+            lang = Application.systemLanguage.ToString()
+        }, false, body => JsonHelper.FromJson<bend_MatchMaking.AnsverItem>(body));
+
+    internal static Task<bend_MatchMaking.ConnectToGameServerAnswer> RequestConnect(string serverGUID, string selectModeGroup) => Request(
+        "/match/try_connect_to_game_server/", new bend_MatchMaking.ConnectToGameServer
+        {
+            token = bend_Client.getAcessToken,
+            serverGUID = string.IsNullOrEmpty(serverGUID) ? "auto" : serverGUID,
+            userNetGuid = NetConnect.GetPrivateID(),
+            selectModeGroup = selectModeGroup,
+            online_protocol_version = AlwaysOnline.onlineVersion,
+            lang = Application.systemLanguage.ToString()
+        }, true, body => body == "fail_because_busy" ? null : JsonUtility.FromJson<bend_MatchMaking.ConnectToGameServerAnswer>(body));
 
     private static bool IsDebugEnabled()
     {
@@ -387,20 +325,6 @@ public class LegacyMasterClient
         {
             Debug.Log("[ModMasterClient] " + text);
         }
-    }
-
-    private static string Preview(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return string.Empty;
-        }
-        text = text.Replace("\r", "\\r").Replace("\n", "\\n");
-        if (text.Length > 500)
-        {
-            return text.Substring(0, 500) + "...";
-        }
-        return text;
     }
 
     private static bool loaded;

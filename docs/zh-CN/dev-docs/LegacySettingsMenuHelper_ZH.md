@@ -1,238 +1,524 @@
+[Русский](../../ru-RU/dev-docs/LegacySettingsMenuHelper_RU.md) | [English](../../en-US/dev-docs/LegacySettingsMenuHelper_EN.md) | [中文](../../zh-CN/dev-docs/LegacySettingsMenuHelper_ZH.md)
+
 # LegacySettingsMenuHelper
 
-`LegacySettingsMenuHelper` 是一个小型辅助工具，用于向 MadOut2 原有设置菜单添加自定义项目。
+静态 API 为游戏设置添加按钮、开关、滑块和选项列表，类型位于全局命名空间，注册和移除须在 Unity 主线程。普通项目直接调用四个 Register 方法并传入所有布局参数。
 
-原版游戏通过 `MenuGroup` 对象构建设置菜单，这些对象包含派生自 `MenuButton` 的项目，例如 `MenuSettingBool`、`MenuSettingSlider`、`MenuSettingText` 等。它们的逻辑通常与 `SettingsValues.User` 中的设置关联：设置先初始化 UI 元素，然后通过 `SetValue` 接收新值。
+## 通用参数
 
-该辅助工具使用相同的菜单视觉层，但无需在 `SettingsValues.User` 内创建新的嵌套类。目标 `MenuGroup` 出现时，它会：
+| Parameter | Default | 说明 |
+|---|---|---|
+| id | required | 全局唯一 ID，建议加插件 GUID 前缀。 |
+| group | required | User, Render, Sound, Keyboard, JoyStick, TODO |
+| label | required | string 或 LegacyLocalizedText，本地化标签随语言变化更新。 |
+| sort | "middle" | top / middle / bottom |
+| width | null | full / half，Keyboard/JoyStick 默认 half，其它默认 full。 |
+| forcePosition | null | 相对于内容左上角的 Vector2?，使行退出自动流。 |
+| forceWidth | null | 正有限 Canvas 宽度，优先于 width。 |
+| position | legacy | 旧 Vector2 被忽略，手动定位使用 forcePosition。 |
 
-1. 在该组中查找类型合适的现有元素；
-2. 克隆该元素作为视觉模板；
-3. 保持原有 `MenuButton` / `MenuSetting*` 行为启用；
-4. 设置 `isSkipSaves = true`，使原有逻辑不再到 `SettingsValues.User` 中查找该项目；
-5. 通过一个小型桥接组件，将 BigCityLegacy 绑定或回调连接到克隆对象；
-6. 在 `MenuGroup` 中注册克隆对象，保留原有的悬停、按下和选中视觉状态；
-7. 将元素放置在指定位置或同级索引处。
+无覆盖的原生行在受管理项目之前保留原始顺序。注册行与匹配覆盖规则的原生行共同按 top → middle → bottom 排序。同一 sort 内部 LegacyCustomSettings 注册优先于外部注册，其余按注册或首个有效覆盖的声明顺序排列。覆盖未指定 sort 时使用 middle 或其它有效规则提供的值。项目从左到右填充并换行，两个 half 共用一行。手动定位不为自动流预留空间，需自行避免重叠。
 
-点击由游戏原有的 `MenuPress` / `MenuButton` 组件处理。辅助工具仅同步原有 UI 元素与自定义绑定之间的值。因此，按钮、开关和选择项的外观及高亮效果都与标准菜单元素一致。
+## 注册项目
 
-这样即可快速添加菜单项目，无需手动制作 Unity 预制件，也无需修补原有的 `SettingsValues.User`。
+每个方法返回已注册的 LegacySettingsMenuItem，无需手动构造。所有形式都支持 LegacyLocalizedText 标签，原始二进制签名也保留。
 
-`SettingsMenuPatches` 补丁在 `MenuGroup` 的 `Awake`、`Start` 和 `OnEnable` 中调用辅助工具，因此可以在插件的 `Awake()` 或模块早期初始化阶段注册项目。
+### `RegisterButton`
 
-## 快速示例：PlayerPrefs 开关
-
-```csharp
-using UnityEngine;
-
-internal static class MySettings
-{
-    internal static void Register()
-    {
-        LegacySettingsMenuHelper.RegisterToggle(
-            id: "my_mod.debug_overlay",
-            group: "Render",
-            position: new Vector2(0f, -420f),
-            label: "Debug overlay",
-            binding: LegacyBoolSettingBinding.PlayerPrefs(
-                key: "MyMod.DebugOverlay",
-                defaultValue: false,
-                onChanged: value =>
-                {
-                    Debug.Log("Debug overlay: " + value);
-                }));
-    }
-}
-```
-
-调用方式：
+按钮触发 action，本身不保存值。
 
 ```csharp
-private void Awake()
-{
-    MySettings.Register();
-}
+LegacySettingsMenuItem RegisterButton(string id, string group, string label, Action action,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+LegacySettingsMenuItem RegisterButton(string id, string group, Vector2 position, string label, Action action,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
 ```
-
-该值存储为：
-
-```text
-PlayerPrefs["MyMod.DebugOverlay"] = 0 / 1
-```
-
-## 快速示例：PlayerPrefs 滑块
-
-```csharp
-using UnityEngine;
-
-internal static class MySettings
-{
-    internal static void RegisterVolumeSlider()
-    {
-        LegacySettingsMenuHelper.RegisterSlider(
-            id: "my_mod.music_volume",
-            group: "Sound",
-            position: new Vector2(0f, -460f),
-            label: "Custom music volume",
-            binding: LegacyFloatSettingBinding.PlayerPrefs(
-                key: "MyMod.MusicVolume",
-                defaultValue: 0.75f,
-                min: 0f,
-                max: 1f,
-                wholeNumbers: false,
-                format: "0.00",
-                onChanged: value =>
-                {
-                    AudioListener.volume = value;
-                }));
-    }
-}
-```
-
-该值存储为：
-
-```text
-PlayerPrefs["MyMod.MusicVolume"] = float
-```
-
-## 按钮（Button）
-
-按钮不存储设置，只执行一个操作。
 
 ```csharp
 LegacySettingsMenuHelper.RegisterButton(
-    id: "my_mod.open_folder",
-    group: "User",
-    position: new Vector2(0f, -500f),
-    label: "Open BigCityLegacy folder",
-    action: () =>
-    {
-        Application.OpenURL(Application.dataPath + "/../BepInEx/plugins/BigCityLegacy");
-    });
+    "com.example.sample.open", "User", "Open panel", OpenPanel,
+    sort: "bottom", width: "half");
 ```
 
-## TextChoice
+### `RegisterToggle`
 
-`TextChoice` 是一个点击后在多个字符串值之间循环切换的项目。它最接近原有的 `MenuSettingText`。
+开关通过 binding 读写 bool。
+
+```csharp
+LegacySettingsMenuItem RegisterToggle(string id, string group, string label, LegacyBoolSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+LegacySettingsMenuItem RegisterToggle(string id, string group, Vector2 position, string label, LegacyBoolSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+```
+
+```csharp
+LegacySettingsMenuHelper.RegisterToggle(
+    "com.example.sample.hints", "User", "Hints",
+    LegacyBoolSettingBinding.PlayerPrefs("Sample.Hints", true),
+    sort: "top", width: "half");
+```
+
+### `RegisterSlider`
+
+滑块使用 binding 的范围和格式。
+
+```csharp
+LegacySettingsMenuItem RegisterSlider(string id, string group, string label, LegacyFloatSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+LegacySettingsMenuItem RegisterSlider(string id, string group, Vector2 position, string label, LegacyFloatSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+```
+
+```csharp
+LegacySettingsMenuHelper.RegisterSlider(
+    "com.example.sample.volume", "Sound", "Volume",
+    LegacyFloatSettingBinding.PlayerPrefs("Sample.Volume", 0.5f, 0f, 1f),
+    width: "full", forceWidth: 600f);
+```
+
+### `RegisterTextChoice`
+
+选项列表循环切换 binding 值。
+
+```csharp
+LegacySettingsMenuItem RegisterTextChoice(string id, string group, string label, LegacyTextChoiceSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+LegacySettingsMenuItem RegisterTextChoice(string id, string group, Vector2 position, string label, LegacyTextChoiceSettingBinding binding,
+    string sort = "middle", string width = null, Vector2? forcePosition = null, float? forceWidth = null);
+```
 
 ```csharp
 LegacySettingsMenuHelper.RegisterTextChoice(
-    id: "my_mod.log_level",
-    group: "User",
-    position: new Vector2(0f, -540f),
-    label: "Log level",
-    binding: LegacyTextChoiceSettingBinding.PlayerPrefs(
-        key: "MyMod.LogLevel",
-        defaultValue: "Normal",
-        values: new[] { "Quiet", "Normal", "Verbose" },
-        onChanged: value =>
-        {
-            Debug.Log("Log level changed: " + value);
-        }));
+    "com.example.sample.mode", "User", "Mode",
+    LegacyTextChoiceSettingBinding.PlayerPrefsIndex("Sample.Mode", 0, new[] { "Basic", "Advanced" }),
+    sort: "middle", width: "half");
 ```
 
-## 高级注册
 
-如需更精细的控制，可以手动创建 `LegacySettingsMenuItem`：
+[所有注册形式的可编译示例](../../en-US/dev-docs/examples/PluginApi/SettingsRegistrationExample.cs)。
+
+## 本地化与旧调用
 
 ```csharp
-LegacySettingsMenuHelper.Register(new LegacySettingsMenuItem
-{
-    Id = "my_mod.precise_item",
-    Group = "Render",
-    GroupMatchMode = LegacySettingsGroupMatchMode.NameContains,
-    Type = LegacySettingsMenuItemType.Toggle,
-    Label = "Precise item",
-    Tooltip = "Optional hint",
-    UseAnchoredPosition = true,
-    AnchoredPosition = new Vector2(0f, -600f),
-    Size = new Vector2(480f, 48f),
-    SiblingIndex = -1,
-    IgnoreUnityLayout = true,
-    TemplateNameContains = "TargetFPS",
-    BoolBinding = LegacyBoolSettingBinding.PlayerPrefs("MyMod.PreciseItem", false),
-    OnCreated = go =>
-    {
-        Debug.Log("Created settings item: " + go.name);
-    }
-});
+LegacySettingsMenuHelper.RegisterButton(
+    "com.example.sample.info", "User", new LegacyLocalizedText("Info", "Информация"), OpenPanel,
+    sort: "bottom", width: "full");
+
+LegacySettingsMenuHelper.RegisterTextChoice(
+    "com.example.sample.mode", "User", position: Vector2.zero,
+    label: new LegacyLocalizedText("Mode", "Режим"),
+    binding: LegacyTextChoiceSettingBinding.PlayerPrefsIndex("Sample.Mode", 0, new[] { "A", "B" }),
+    sort: "top", width: "half", forcePosition: new Vector2(0, -120), forceWidth: 360);
 ```
 
-### Group
 
-`Group` 用于匹配 `MenuGroup` 名称或场景中的完整对象路径。默认使用 `NameContains`，因此只需指定组名称的一部分。
+## 数值绑定
 
-原版设置菜单的标准分组：
+Binding 将值与 UI 分离：Get 读取，Set 写入，OnChanged 在写入后调用。可使用 PlayerPrefs 工厂或自定义 ConfigEntry 委托。
 
-```text
-User
-Render
-Sound
-Keyboard
-JoyStick
-TODO
-```
 
-### TemplateNameContains
+## LegacyBoolSettingBinding
 
-通常，辅助工具会自动选择模板：
+| Field | 用途 |
+|---|---|
+| Get / Set / OnChanged | Func<bool> / Action<bool> / Action<bool> |
+| OnText / OffText | 显式标签优先于本地化标签。 |
+| OnLocalizedText / OffLocalizedText | LegacyLocalizedText |
 
-```text
-Toggle     -> MenuSettingBool
-Slider     -> MenuSettingSlider
-TextChoice -> MenuSettingText
-Button     -> MenuButtonEvent
-```
 
-如果某个分组中存在多个相似元素，可以指定 `TemplateNameContains` 来克隆特定项目。
+### `PlayerPrefs(string key, bool defaultValue, Action<bool> onChanged = null)`
 
-`Button` 仅使用原有的 `MenuButtonEvent`。如果分组中没有 `MenuButtonEvent`，则跳过该项目并输出警告，而不会创建不正确的项目。
-
-## 隐藏现有项目
-
-可以通过以下方式隐藏原有设置菜单中的项目：
+创建保存于 PlayerPrefs 的 bool 绑定。
 
 ```csharp
-LegacySettingsMenuHelper.HideStockItem(group, objectName);
+var toggle = LegacyBoolSettingBinding.PlayerPrefs("Sample.Hints", true, value => Debug.Log(value));
 ```
 
-`objectName` 是 Unity 场景中的对象名称。设置菜单项目位于 `MenuEsc/Root/Setting` 下。
 
-示例：隐藏总音量滑块：
+### `Read()`
+
+调用 Get，缺失则返回 false。
 
 ```csharp
-LegacySettingsMenuHelper.HideStockItem("Sound", "Sound_Total");
+bool value = toggle.Read();
 ```
 
-> [!WARNING]
-> 必须**在所有自定义项目注册完成之后**再隐藏项目，因为被隐藏的项目实际上会从场景中消失，无法再被克隆。否则，注册可能失败。
 
-## 重要限制
+### `Write(bool value)`
 
-该辅助工具刻意不直接修改 `SettingsValues.User`。克隆对象使用 `isSkipSaves`，并将值同步到绑定中。对于模块化代码，基于 `PlayerPrefs`、配置文件或运行时字段建立自己的绑定更安全。
-
-滑块使用原有的 `MenuSettingSlider` 及其 `SliderRoot`。对于浮点值，辅助工具将自定义范围映射到内部的 `0..SliderSteps` 刻度；默认 `SliderSteps = 100`。如有需要，可以指定其他精度：
+调用 Set 和 OnChanged。
 
 ```csharp
-LegacyFloatSettingBinding binding = LegacyFloatSettingBinding.PlayerPrefs(
-    key: "MyMod.Value",
-    defaultValue: 0.5f,
-    min: 0f,
-    max: 1f);
-binding.SliderSteps = 200;
-
-LegacySettingsMenuHelper.RegisterSlider(
-    id: "my_mod.value",
-    group: "Render",
-    position: new Vector2(0f, -460f),
-    label: "My value",
-    binding: binding);
+toggle.Write(false);
 ```
 
-该辅助工具也不会从零创建 UI，而是克隆现有菜单项目，因此外观会自动匹配原版游戏菜单。如果所选分组中没有合适的模板，会跳过该项目并在日志中输出警告。
 
-对于较大的可选功能，最好从独立模块或插件中注册项目。
+### `Format(bool value)`
+
+返回开关状态标签。
+
+```csharp
+string label = toggle.Format(toggle.Read());
+```
+
+
+## LegacyFloatSettingBinding
+
+| Field | 用途 |
+|---|---|
+| Get / Set / OnChanged | Func<float> / Action<float> / Action<float> |
+| Min / Max | 0f / 1f |
+| WholeNumbers | false |
+| Format | "0.##" |
+| SliderSteps | 滑块精度，默认 100 步。 |
+
+
+### `PlayerPrefs(key, defaultValue, min, max, wholeNumbers = false, format = "0.##", onChanged = null)`
+
+创建保存于 PlayerPrefs 的 float 绑定。
+
+```csharp
+var slider = LegacyFloatSettingBinding.PlayerPrefs("Sample.Size", 5, 1, 10, wholeNumbers: true);
+```
+
+
+### `Read()`
+
+读取并限制到 Min..Max。
+
+```csharp
+float value = slider.Read();
+```
+
+
+### `Write(float value)`
+
+限制范围，WholeNumbers 时取整，再调用 Set 和 OnChanged。
+
+```csharp
+slider.Write(8f);
+```
+
+
+### `FormatValue(float value)`
+
+格式化数值，WholeNumbers 时输出整数。
+
+```csharp
+string label = slider.FormatValue(slider.Read());
+```
+
+
+## LegacyTextChoiceSettingBinding
+
+| Field | 用途 |
+|---|---|
+| Values | string[] |
+| LocalizedValues | LegacyLocalizedText[] |
+| Get / Set / OnChanged | Func<string> / Action<string> / Action<string> |
+| GetIndex / SetIndex / OnIndexChanged | Func<int> / Action<int> / Action<int> |
+Values 为稳定值，LocalizedValues 为标签。本地化字符串存储使用 English，缺失时回退 Russian。不要自行存储翻译标签。索引绑定保存所选索引。
+
+
+### `PlayerPrefs(key, string defaultValue, string[] values, Action<string> onChanged = null)`
+
+将所选值保存为字符串。
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefs("Sample.Mode", "Basic", new[] { "Basic", "Advanced" });
+```
+
+
+### `PlayerPrefs(key, string defaultValue, LegacyLocalizedText[] values, Action<string> onChanged = null)`
+
+字符串存储加本地化标签。
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefs("Sample.Mode", "Basic", new[] {
+    new LegacyLocalizedText("Basic", "Простой"), new LegacyLocalizedText("Advanced", "Расширенный") });
+```
+
+
+### `PlayerPrefs(key, int defaultIndex, string[] values, Action<int> onChanged = null)`
+
+字符串标签的 PlayerPrefsIndex 别名。
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefs("Sample.Mode", 0, new[] { "Basic", "Advanced" });
+```
+
+
+### `PlayerPrefs(key, int defaultIndex, LegacyLocalizedText[] values, Action<int> onChanged = null)`
+
+本地化 PlayerPrefsIndex 的别名。
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefs("Sample.Mode", 0, new[] { new LegacyLocalizedText("Basic", "Простой") });
+```
+
+
+### `PlayerPrefsIndex(key, int defaultIndex, string[] values, Action<int> onChanged = null)`
+
+保存索引到 PlayerPrefs，限制到列表范围。
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefsIndex("Sample.Mode", 0, new[] { "Basic", "Advanced" });
+```
+
+
+### `PlayerPrefsIndex(key, int defaultIndex, LegacyLocalizedText[] values, Action<int> onChanged = null)`
+
+索引存储加本地化标签。
+
+```csharp
+var choice = LegacyTextChoiceSettingBinding.PlayerPrefsIndex("Sample.Mode", 0, new[] { new LegacyLocalizedText("Basic", "Простой") });
+```
+
+
+### `GetDisplayValues()`
+
+返回当前语言标签数组。
+
+```csharp
+string[] labels = choice.GetDisplayValues();
+```
+
+
+### `Read()`
+
+返回当前显示标签。
+
+```csharp
+string label = choice.Read();
+```
+
+
+### `ReadIndex()`
+
+返回所选索引，未知值回退为 0。
+
+```csharp
+int index = choice.ReadIndex();
+```
+
+
+### `Write(string value)`
+
+查找标签/稳定值后调用 WriteIndex，未知值直接交给 Set/OnChanged。
+
+```csharp
+choice.Write("Advanced");
+```
+
+
+### `WriteIndex(int index)`
+
+限制索引并调用索引/字符串写入委托和相应回调。
+
+```csharp
+choice.WriteIndex(1);
+```
+
+
+## 自定义持久化
+
+```csharp
+var option = Config.Bind("UI", "Hints", true);
+var binding = new LegacyBoolSettingBinding {
+    Get = () => option.Value,
+    Set = value => option.Value = value,
+    OnChanged = value => Logger.LogInfo(value)
+};
+LegacySettingsMenuHelper.RegisterToggle("com.example.sample.hints", "User", "Hints", binding);
+```
+
+
+## 覆盖原生项目
+
+
+
+
+### `OverrideStockItem(group, objectName, width = null, forceWidth = null, sort = null, forcePosition = null, groupMatchMode = NameContains, nameMatchMode = NameContains)`
+
+返回 IDisposable 布局覆盖。任何匹配规则（包括仅修改宽度的规则）都会使原生行与 Register* 项目共同排序。null 不改变属性，后匹配规则仅替换已指定属性。声明顺序取首个有效匹配覆盖。Dispose 恢复前一规则；移除最后一个覆盖后，该行恢复到受管理列表之前的原生行中的原始位置。
+
+```csharp
+LegacySettingsMenuHelper.RegisterButton(
+    "com.example.sample.render", "Render", "My option", OpenPanel, sort: "top");
+var rule = LegacySettingsMenuHelper.OverrideStockItem(
+    "Render", "Shadow", width: "half", sort: "bottom");
+rule.Dispose();
+```
+
+
+### `OverrideStockItemAnyGroup(objectName, width = null, forceWidth = null, sort = null, forcePosition = null)`
+
+跨所有分类进行相同覆盖。
+
+```csharp
+var rule = LegacySettingsMenuHelper.OverrideStockItemAnyGroup("Shadow", sort: "bottom");
+rule.Dispose();
+```
+
+
+### `OverrideStockItemWidth(group, objectName, width = null, forceWidth = null, groupMatchMode = NameContains, nameMatchMode = NameContains)`
+
+兼容的仅宽度简写。
+
+```csharp
+var rule = LegacySettingsMenuHelper.OverrideStockItemWidth("Render", "Shadow", forceWidth: 360);
+rule.Dispose();
+```
+
+
+### `OverrideStockItemWidthAnyGroup(objectName, width = null, forceWidth = null)`
+
+跨分类覆盖宽度。
+
+```csharp
+var rule = LegacySettingsMenuHelper.OverrideStockItemWidthAnyGroup("Shadow", width: "half");
+rule.Dispose();
+```
+
+
+## 目标匹配
+
+| Enum | Values |
+|---|---|
+| LegacySettingsGroupMatchMode | NameContains, NameEquals, PathContains, PathEquals |
+| LegacySettingsStockItemNameMatchMode | NameEquals, NameContains |
+不区分大小写，JoyGroup 视为 JoyStick。覆盖/隐藏的 null group 表示任意分类。精确匹配使用 NameEquals；覆盖默认包含匹配，隐藏默认精确对象名。
+
+
+## 隐藏原生项目
+
+
+
+
+### `HideStockItem(string objectName)`
+
+跨分类注册精确名称隐藏，返回 LegacySettingsHiddenStockItem。
+
+```csharp
+LegacySettingsMenuHelper.HideStockItem("NativeOption");
+```
+
+
+### `HideStockItem(string group, string objectName)`
+
+在指定分类隐藏。
+
+```csharp
+LegacySettingsMenuHelper.HideStockItem("TODO", "NativeOption");
+```
+
+
+### `HideStockItem(group, objectName, LegacySettingsGroupMatchMode groupMatchMode)`
+
+指定分类匹配方式进行隐藏。
+
+```csharp
+LegacySettingsMenuHelper.HideStockItem("TODO", "NativeOption", LegacySettingsGroupMatchMode.NameEquals);
+```
+
+
+### `RegisterHiddenStockItem(LegacySettingsHiddenStockItem item)`
+
+注册包含 Group、ObjectName、GroupMatchMode、NameMatchMode 的规则，ObjectName 不可为空。
+
+```csharp
+var rule = new LegacySettingsHiddenStockItem { Group="TODO", ObjectName="Native", NameMatchMode=LegacySettingsStockItemNameMatchMode.NameContains };
+rule.Validate();
+LegacySettingsMenuHelper.RegisterHiddenStockItem(rule);
+```
+
+
+### `UnhideStockItem(string group, string objectName)`
+
+移除匹配规则，不会重新激活已隐藏对象；需重建菜单恢复。
+
+```csharp
+LegacySettingsMenuHelper.UnhideStockItem("TODO", "NativeOption");
+```
+
+
+### `ClearHiddenStockItems()`
+
+移除全部隐藏规则，影响其它插件。
+
+```csharp
+LegacySettingsMenuHelper.ClearHiddenStockItems();
+```
+
+
+## 注册管理
+
+
+
+
+### `Unregister(string id)`
+
+移除该 ID 定义及已创建行，用于插件卸载。
+
+```csharp
+LegacySettingsMenuHelper.Unregister("com.example.sample.hints");
+```
+
+
+### `ClearRegisteredItems()`
+
+清空全局定义和注册缓存但不销毁现有行，插件应 Unregister 自己的 ID。
+
+```csharp
+LegacySettingsMenuHelper.ClearRegisteredItems();
+```
+
+
+### `Register(LegacySettingsMenuItem item)`
+
+低层接口，注册已有定义，插入前验证。普通 UI 使用前述 Register* 方法。
+
+```csharp
+LegacySettingsMenuHelper.Register(definition);
+```
+
+
+## 定义附加字段
+
+| Field | 用途 |
+|---|---|
+| Id / Group / Type / Label / LocalizedLabel | 标识、目标、类型和标签。类型为 Button/Toggle/Slider/TextChoice。 |
+| GroupMatchMode | LegacySettingsGroupMatchMode |
+| Sort / Width / ForcePosition / ForceWidth | 与 Register* 参数相同。 |
+| ButtonAction / BoolBinding / FloatBinding / TextChoiceBinding | 对应类型的操作或绑定。 |
+| OnCreated | Action<GameObject> |
+| Tooltip / TemplateNameContains | 提示和模板过滤。 |
+| Size / SiblingIndex / IgnoreUnityLayout | 初始尺寸、兄弟索引与手动布局标记，自动布局控制当前宽度/位置。 |
+| AnchoredPosition / UseAnchoredPosition | 兼容字段，不决定自动布局位置。 |
+
+```csharp
+var item = LegacySettingsMenuHelper.RegisterButton(
+    "com.example.sample.info", "User", "Info", OpenPanel, width: "half");
+item.OnCreated = go => Logger.LogInfo(go.name);
+item.Validate();
+```
+Validate() 验证 ID、分类、必需绑定和布局参数，静态注册不会自动归属上下文。
+
+
+## 诊断与语言
+
+| Property | 说明 |
+|---|---|
+| DebugLogging | 启用设置分类日志。 |
+| CurrentLanguageCode | 由 LegacyLocalizer 获取当前语言。 |
+| IsRussianLanguage | 是否选择俄语。 |
+
+```csharp
+LegacySettingsMenuHelper.DebugLogging = true;
+string language = LegacySettingsMenuHelper.CurrentLanguageCode;
+bool russian = LegacySettingsMenuHelper.IsRussianLanguage;
+```
 
 ---
-[开发者文档](README.md)。
 
+[API index](README.md)

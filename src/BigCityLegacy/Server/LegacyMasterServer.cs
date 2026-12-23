@@ -259,7 +259,7 @@ public class LegacyMasterServer : MonoBehaviour
                     {
                         serverEntry.maxPlayers = NetManager.maxPlayersAllowed;
                     }
-                    bool flag5 = string.IsNullOrEmpty(serverEntry.lang);
+                    bool flag5 = serverEntry.lang == null;
                     if (flag5)
                     {
                         serverEntry.lang = NetManager.useLang;
@@ -313,11 +313,6 @@ public class LegacyMasterServer : MonoBehaviour
                 if (flag14)
                 {
                     serverEntry.serverMode = serverEntry.menuGroup;
-                }
-                bool flag15 = string.IsNullOrEmpty(serverEntry.lang);
-                if (flag15)
-                {
-                    serverEntry.lang = "en";
                 }
                 this.entries.Add(serverEntry);
             }
@@ -380,6 +375,11 @@ public class LegacyMasterServer : MonoBehaviour
             this.receiver = null;
         }
         this.receiver = new RequestUDP_Receiver(this.masterPort);
+        if (this.receiver.net == null || !this.receiver.net.IsRunning)
+        {
+            throw new InvalidOperationException("Cannot bind Mirror to UDP port " + this.masterPort +
+                ". Check whether it is already in use, including by the game server lobby query port.");
+        }
         this.receiver.AddCallBack("/match/list/", new Func<RequestUDP.FullRequestData, Task<string>>(this.HandleListRequest));
         this.receiver.AddCallBack("/match/try_connect_to_game_server/", new Func<RequestUDP.FullRequestData, Task<string>>(this.HandleTryConnectRequest));
         LegacyMasterServer.DebugLog("RequestUDP_Receiver started. Registered paths: /match/list/, /match/try_connect_to_game_server/");
@@ -900,7 +900,7 @@ public class LegacyMasterServer : MonoBehaviour
                             connectsCount = num2,
                             playModeGroup = serverEntry.menuGroup,
                             playModeDesc = serverEntry.name,
-                            lang = ((flag2 && !string.IsNullOrEmpty(liveSnapshot.lang)) ? liveSnapshot.lang : serverEntry.lang),
+                            lang = serverEntry.lang ?? (flag2 ? liveSnapshot.lang : null) ?? string.Empty,
                             connState = (flag2 ? liveSnapshot.connState : 0),
                             isCanConnect = flag4
                         };

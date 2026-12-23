@@ -1,0 +1,9 @@
+{
+  "race": {
+    "Road": ["BMW_M4", "Vaz2106"],
+    "Mixed": ["BMW_X5", "Buggy"]
+  },
+  "parkour": {
+    "Off-road": ["BMW_X5", "Buggy"]
+  }
+}

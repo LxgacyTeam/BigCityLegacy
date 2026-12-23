@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
+using System.Linq;
+using BigCityLegacy.Api;
 
 internal sealed class LegacyPluginPolicy
 {
@@ -12,6 +14,13 @@ internal sealed class LegacyPluginPolicy
     [JsonProperty("bcl")] public Rule Bcl;
     [JsonProperty("hardlist")] public List<Rule> Hardlist = new List<Rule>();
     [JsonProperty("blacklist")] public List<Rule> Blacklist = new List<Rule>();
+    [JsonProperty("featureOverrides")] public List<FeatureRule> FeatureOverrides = new List<FeatureRule>();
+    internal sealed class FeatureRule
+    {
+        [JsonProperty("guid")] public string Guid;
+        [JsonProperty("featureLevel")] public string FeatureLevel;
+        [JsonProperty("protocolVersion")] public int? ProtocolVersion;
+    }
     internal sealed class Rule
     {
         [JsonProperty("guid")] public string Guid;
@@ -45,6 +54,14 @@ internal sealed class LegacyPluginPolicy
     {
         var policy = JsonConvert.DeserializeObject<LegacyPluginPolicy>(json, new JsonSerializerSettings { MaxDepth = 12, MissingMemberHandling = MissingMemberHandling.Error });
         if (policy == null || policy.Version != 1 || policy.Hardlist == null || policy.Blacklist == null) throw new FormatException("Invalid PluginsPolicy schema/version.");
+        if (policy.FeatureOverrides == null || policy.FeatureOverrides.Count > 256) throw new FormatException("Invalid featureOverrides.");
+        var overrides = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var feature in policy.FeatureOverrides)
+        {
+            if (feature == null || string.IsNullOrWhiteSpace(feature.Guid) || feature.Guid.Length > 128 || feature.Guid != feature.Guid.Trim() || feature.Guid.Any(char.IsControl) || !overrides.Add(feature.Guid) ||
+                !Enum.TryParse<LegacyPluginFeatureLevel>(feature.FeatureLevel, false, out var level) || !Enum.GetNames(typeof(LegacyPluginFeatureLevel)).Contains(feature.FeatureLevel) ||
+                feature.ProtocolVersion.HasValue && feature.ProtocolVersion.Value < 1) throw new FormatException("Invalid feature override.");
+        }
         if (policy.Bcl != null) { policy.Bcl.Guid = "com.bigcitylegacy.baseplugin"; policy.Bcl.Name = "BigCityLegacy"; }
         foreach (var list in new[] { policy.Hardlist, policy.Blacklist })
         {
@@ -70,7 +87,9 @@ internal sealed class LegacyPluginPolicy
         }
         return policy;
     }
-    internal List<Violation> Evaluate(IList<LegacyPluginRecord> plugins, string bclVersion = null)
+    internal List<Violation> Evaluate(IList<LegacyPluginRecord> plugins, string bclVersion = null, int transportProtocol = 0)
+    { return EvaluateWithDeclarations(plugins, bclVersion, transportProtocol, LegacyPluginApiHost.Declarations()); }
+    internal List<Violation> EvaluateWithDeclarations(IList<LegacyPluginRecord> plugins, string bclVersion, int transportProtocol, IEnumerable<LegacyPluginDescriptor> declarations)
     {
         var result = new List<Violation>();
         if (bclVersion == null)
@@ -78,7 +97,7 @@ internal sealed class LegacyPluginPolicy
         else if (Bcl != null && !Bcl.Matches(bclVersion))
             result.Add(new Violation { Rule = Bcl, Plugin = new LegacyPluginRecord { Guid = Bcl.Guid, Name = "BigCityLegacy", Version = bclVersion }, Kind = "bcl", Reason = "Client BigCityLegacy version does not match the server policy." });
         if (plugins == null)
-        { if (!AllowClientsWithoutManifest) result.Add(new Violation { Kind = "missingManifest", Reason = "This server requires a plugin manifest (BCL 1.4.2 or newer)." }); return result; }
+        { if (!AllowClientsWithoutManifest) result.Add(new Violation { Kind = "missingManifest", Reason = "This server requires a plugin manifest (BCL 1.4.2 or newer)." }); EvaluateFeatures(result, plugins, transportProtocol, declarations); return result; }
         var installed = new Dictionary<string, LegacyPluginRecord>(StringComparer.OrdinalIgnoreCase);
         foreach (var plugin in plugins) installed.Add(plugin.Guid, plugin);
         foreach (var rule in Hardlist)
@@ -92,9 +111,35 @@ internal sealed class LegacyPluginPolicy
             LegacyPluginRecord plugin;
             if (installed.TryGetValue(rule.Guid, out plugin) && rule.Matches(plugin.Version) && (!rule.ControlByStatus || !plugin.SupportsActivation || plugin.IsEnabled)) result.Add(new Violation { Rule = rule, Plugin = plugin, Kind = "blacklist", Reason = "Installed plugin/version is prohibited.",ActivationTarget=rule.ControlByStatus && plugin.SupportsActivation ? (bool?)false : null });
         }
+        EvaluateFeatures(result, plugins, transportProtocol, declarations);
         return result;
     }
-    internal const string DefaultText = "{\n  \"version\": 1,\n  \"allowClientsWithoutManifest\": true,\n  \"allowClientsWithoutBclVersion\": true,\n  \"bcl\": null,\n  \"hardlist\": [],\n  \"blacklist\": []\n}\n";
+    private void EvaluateFeatures(List<Violation> result, IList<LegacyPluginRecord> plugins, int transportProtocol, IEnumerable<LegacyPluginDescriptor> declarations)
+    {
+        var required = new Dictionary<string, LegacyPluginDescriptor>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in declarations) required[d.Guid] = d;
+        foreach (var item in FeatureOverrides)
+            if (!required.ContainsKey(item.Guid)) required[item.Guid] = new LegacyPluginDescriptor { Guid = item.Guid, Name = item.Guid, ApiProtocolVersion = LegacyPluginApi.ProtocolVersion };
+        foreach (var d in required.Values)
+        {
+            // Explicit hard/black rules replace automatic admission requirements completely.
+            if (Hardlist.Any(r => string.Equals(r.Guid, d.Guid, StringComparison.OrdinalIgnoreCase)) || Blacklist.Any(r => string.Equals(r.Guid, d.Guid, StringComparison.OrdinalIgnoreCase))) continue;
+            var feature = FeatureOverrides.Find(f => string.Equals(f.Guid, d.Guid, StringComparison.OrdinalIgnoreCase));
+            var level = feature == null ? d.FeatureLevel : (LegacyPluginFeatureLevel)Enum.Parse(typeof(LegacyPluginFeatureLevel), feature.FeatureLevel);
+            if (level != LegacyPluginFeatureLevel.ClientRequired) continue;
+            int protocol = feature?.ProtocolVersion ?? d.ProtocolVersion;
+            var plugin = plugins?.FirstOrDefault(p => string.Equals(p.Guid, d.Guid, StringComparison.OrdinalIgnoreCase));
+            string reason = plugin == null ? "Required plugin/capability is missing." : !plugin.IsEnabled ? "Required plugin is disabled." :
+                transportProtocol != LegacyPluginApi.TransportProtocolVersion || plugin.ApiProtocol != LegacyPluginApi.ProtocolVersion || d.ApiProtocolVersion != LegacyPluginApi.ProtocolVersion ? "BCL API protocol does not match." :
+                protocol > 0 && plugin.PluginProtocol != protocol ? "Plugin protocol does not match." :
+                feature == null && (plugin.FeatureLevel == LegacyPluginFeatureLevel.ClientOnly || plugin.FeatureLevel == LegacyPluginFeatureLevel.ServerOnly) ? "Required plugin does not expose a client network capability." : null;
+            if (reason != null) result.Add(new Violation { Kind = "capability", Rule = new Rule { Guid = d.Guid, Name = d.Name,
+                Extra = "Required API protocol: " + LegacyPluginApi.ProtocolVersion + "; plugin protocol: " + (protocol > 0 ? protocol.ToString() : "any supported"),
+                ExtraRu = "Требуемый протокол API: " + LegacyPluginApi.ProtocolVersion + "; протокол плагина: " + (protocol > 0 ? protocol.ToString() : "любой поддерживаемый") },
+                Plugin = plugin, Reason = reason, ActivationTarget = plugin != null && plugin.SupportsActivation && !plugin.IsEnabled && transportProtocol == LegacyPluginApi.TransportProtocolVersion && d.ApiProtocolVersion == LegacyPluginApi.ProtocolVersion && plugin.ApiProtocol == LegacyPluginApi.ProtocolVersion && (protocol == 0 || plugin.PluginProtocol == protocol) && (feature != null || plugin.FeatureLevel == LegacyPluginFeatureLevel.ClientOptional || plugin.FeatureLevel == LegacyPluginFeatureLevel.ClientRequired) ? (bool?)true : null });
+        }
+    }
+    internal const string DefaultText = "{\n  \"version\": 1,\n  \"allowClientsWithoutManifest\": true,\n  \"allowClientsWithoutBclVersion\": true,\n  \"bcl\": null,\n  \"hardlist\": [],\n  \"blacklist\": [],\n  \"featureOverrides\": []\n}\n";
 }
 
 // Numeric versions (1.2 == 1.2.0), optional fourth component and SemVer prerelease/build suffix.

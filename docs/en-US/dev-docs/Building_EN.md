@@ -16,6 +16,8 @@ cd BigCityLegacy
 dotnet build -c Release -p:GameDir="path\to\game\dir" -p:CopyToPlugins=true
 ```
 
+Run `./Publish.ps1 -GameDir <game-folder>` to create `bin/BigCityLegacy-<version>.zip`. Add `-Configuration Debug` to publish a ZIP with the `-debug` suffix. The same archive serves Windows and Linux and includes the server configuration templates, events, and launch scripts. Extract it into the game directory with BepInEx installed.
+
 > [!NOTE]
 > When opening the project in Visual Studio, make sure to set the path to the game root folder in the `<GameDir>` property in every `.csproj` file. After that, all required Unity and BepInEx assemblies will be referenced automatically.
 

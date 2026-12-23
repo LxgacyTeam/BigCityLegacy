@@ -1,0 +1,34 @@
+using System;
+using UnityEngine;
+namespace PluginApiExample {
+public static class SettingsRegistrationExample {
+public static LegacySettingsMenuItem[] RegisterAll() {
+return new[] {
+LegacySettingsMenuHelper.RegisterButton("com.example.overloads.Button.False.legacy", "User", new Vector2(999, 999), "Example", new Action(() => {})),
+LegacySettingsMenuHelper.RegisterButton("com.example.overloads.Button.False.position", "User", new Vector2(999, 999), "Example", new Action(() => {}), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterButton("com.example.overloads.Button.False.automatic", "User", "Example", new Action(() => {}), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterButton("com.example.overloads.Button.True.legacy", "User", new Vector2(999, 999), new LegacyLocalizedText("Example", "Пример"), new Action(() => {})),
+LegacySettingsMenuHelper.RegisterButton("com.example.overloads.Button.True.position", "User", new Vector2(999, 999), new LegacyLocalizedText("Example", "Пример"), new Action(() => {}), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterButton("com.example.overloads.Button.True.automatic", "User", new LegacyLocalizedText("Example", "Пример"), new Action(() => {}), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterToggle("com.example.overloads.Toggle.False.legacy", "User", new Vector2(999, 999), "Example", LegacyBoolSettingBinding.PlayerPrefs("com.example.overloads.Toggle.False.legacy", true)),
+LegacySettingsMenuHelper.RegisterToggle("com.example.overloads.Toggle.False.position", "User", new Vector2(999, 999), "Example", LegacyBoolSettingBinding.PlayerPrefs("com.example.overloads.Toggle.False.position", true), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterToggle("com.example.overloads.Toggle.False.automatic", "User", "Example", LegacyBoolSettingBinding.PlayerPrefs("com.example.overloads.Toggle.False.automatic", true), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterToggle("com.example.overloads.Toggle.True.legacy", "User", new Vector2(999, 999), new LegacyLocalizedText("Example", "Пример"), LegacyBoolSettingBinding.PlayerPrefs("com.example.overloads.Toggle.True.legacy", true)),
+LegacySettingsMenuHelper.RegisterToggle("com.example.overloads.Toggle.True.position", "User", new Vector2(999, 999), new LegacyLocalizedText("Example", "Пример"), LegacyBoolSettingBinding.PlayerPrefs("com.example.overloads.Toggle.True.position", true), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterToggle("com.example.overloads.Toggle.True.automatic", "User", new LegacyLocalizedText("Example", "Пример"), LegacyBoolSettingBinding.PlayerPrefs("com.example.overloads.Toggle.True.automatic", true), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterSlider("com.example.overloads.Slider.False.legacy", "User", new Vector2(999, 999), "Example", LegacyFloatSettingBinding.PlayerPrefs("com.example.overloads.Slider.False.legacy", 0, 0, 1)),
+LegacySettingsMenuHelper.RegisterSlider("com.example.overloads.Slider.False.position", "User", new Vector2(999, 999), "Example", LegacyFloatSettingBinding.PlayerPrefs("com.example.overloads.Slider.False.position", 0, 0, 1), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterSlider("com.example.overloads.Slider.False.automatic", "User", "Example", LegacyFloatSettingBinding.PlayerPrefs("com.example.overloads.Slider.False.automatic", 0, 0, 1), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterSlider("com.example.overloads.Slider.True.legacy", "User", new Vector2(999, 999), new LegacyLocalizedText("Example", "Пример"), LegacyFloatSettingBinding.PlayerPrefs("com.example.overloads.Slider.True.legacy", 0, 0, 1)),
+LegacySettingsMenuHelper.RegisterSlider("com.example.overloads.Slider.True.position", "User", new Vector2(999, 999), new LegacyLocalizedText("Example", "Пример"), LegacyFloatSettingBinding.PlayerPrefs("com.example.overloads.Slider.True.position", 0, 0, 1), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterSlider("com.example.overloads.Slider.True.automatic", "User", new LegacyLocalizedText("Example", "Пример"), LegacyFloatSettingBinding.PlayerPrefs("com.example.overloads.Slider.True.automatic", 0, 0, 1), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterTextChoice("com.example.overloads.TextChoice.False.legacy", "User", new Vector2(999, 999), "Example", LegacyTextChoiceSettingBinding.PlayerPrefsIndex("com.example.overloads.TextChoice.False.legacy", 0, new[] { "A", "B" })),
+LegacySettingsMenuHelper.RegisterTextChoice("com.example.overloads.TextChoice.False.position", "User", new Vector2(999, 999), "Example", LegacyTextChoiceSettingBinding.PlayerPrefsIndex("com.example.overloads.TextChoice.False.position", 0, new[] { "A", "B" }), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterTextChoice("com.example.overloads.TextChoice.False.automatic", "User", "Example", LegacyTextChoiceSettingBinding.PlayerPrefsIndex("com.example.overloads.TextChoice.False.automatic", 0, new[] { "A", "B" }), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterTextChoice("com.example.overloads.TextChoice.True.legacy", "User", new Vector2(999, 999), new LegacyLocalizedText("Example", "Пример"), LegacyTextChoiceSettingBinding.PlayerPrefsIndex("com.example.overloads.TextChoice.True.legacy", 0, new[] { "A", "B" })),
+LegacySettingsMenuHelper.RegisterTextChoice("com.example.overloads.TextChoice.True.position", "User", new Vector2(999, 999), new LegacyLocalizedText("Example", "Пример"), LegacyTextChoiceSettingBinding.PlayerPrefsIndex("com.example.overloads.TextChoice.True.position", 0, new[] { "A", "B" }), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+LegacySettingsMenuHelper.RegisterTextChoice("com.example.overloads.TextChoice.True.automatic", "User", new LegacyLocalizedText("Example", "Пример"), LegacyTextChoiceSettingBinding.PlayerPrefsIndex("com.example.overloads.TextChoice.True.automatic", 0, new[] { "A", "B" }), sort: "top", width: "half", forcePosition: new Vector2(12, -34), forceWidth: 250f),
+};
+}
+}
+}

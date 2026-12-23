@@ -21,6 +21,7 @@ public static class LegacyDefaultReplacements
         defaultsRegistered = true;
 
         LegacyLocalizer.RegisterReplacement("TargetFPS", new LegacyLocalizedText("FPS Limit", "FPS Лимит"));
+        LegacyLocalizer.RegisterReplacement("Reflection", "Reflections (SSR)", "Отражения (SSR)");
 
         LegacyLocalizer.ApplyRegisteredReplacements(relocalize: false);
     }

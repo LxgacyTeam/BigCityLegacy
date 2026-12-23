@@ -1,73 +1,65 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 internal static class LegacyHudToggle
 {
     private const string ImgPath = "Data/Canvas/img";
-    private static bool _hidden;
-    private static float _nextSweep;
-    private static GameObject _img;
+    internal static readonly HashSet<string> ExcludedChildren = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "GamePhoneUI(Clone)",
+        LegacyQuickMap.ObjectName
+    };
 
-    private static readonly List<GameObject> _previouslyActive = new List<GameObject>();
+    private static readonly HashSet<string> HiddenOnMap = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "MiniMap(Clone)",
+        "WeaponeTool(Clone)"
+    };
 
-    internal static bool IsHidden { get { return _hidden; } }
+    private static readonly List<GameObject> suppressed = new List<GameObject>();
+    private static GameObject canvasImage;
+    private static float nextSweep;
+    internal static bool IsHidden { get; private set; }
     internal static bool ToggledByMenuEsc;
 
     internal static void Toggle()
     {
-        _hidden = !_hidden;
-        _nextSweep = 0f;
-
-        if (_hidden) Hide(true);
-        else Restore();
-
-        Debug.Log("[BigCityLegacy] HUD hidden: " + _hidden);
+        IsHidden = !IsHidden;
+        Refresh();
     }
 
     internal static void Tick()
     {
-        if (!_hidden) return;
-        if (Time.unscaledTime < _nextSweep) return;
-        _nextSweep = Time.unscaledTime + 0.5f;
-        Hide(false);
+        if (!IsHidden && !LegacyQuickMap.Visible && suppressed.Count == 0) return;
+        if (Time.unscaledTime >= nextSweep) Refresh();
     }
 
-    private static bool FindImg()
+    internal static void Refresh()
     {
-        if (!_img) _img = GameObject.Find(ImgPath);
-        return _img;
-    }
-
-    private static void Hide(bool rememberState)
-    {
-        if (!FindImg()) return;
-
-        if (rememberState) _previouslyActive.Clear();
-
-        for (int i = 0; i < _img.transform.childCount; i++)
+        nextSweep = Time.unscaledTime + .25f;
+        for (int i = suppressed.Count - 1; i >= 0; i--)
         {
-            GameObject child = _img.transform.GetChild(i).gameObject;
+            var child = suppressed[i];
+            if (child && ShouldHide(child)) continue;
+            suppressed.RemoveAt(i);
+            if (child) child.SetActive(true);
+        }
 
-            if (rememberState && child.activeSelf)
-                _previouslyActive.Add(child);
-
-            if (child.activeSelf)
-                child.SetActive(false);
+        if (!IsHidden && !LegacyQuickMap.Visible) return;
+        if (!canvasImage) canvasImage = GameObject.Find(ImgPath);
+        if (!canvasImage) return;
+        var parent = canvasImage.transform;
+        for (int i = 0; i < parent.childCount; i++)
+        {
+            var child = parent.GetChild(i).gameObject;
+            if (!child.activeSelf || !ShouldHide(child)) continue;
+            if (!suppressed.Contains(child)) suppressed.Add(child);
+            child.SetActive(false);
         }
     }
 
-    private static void Restore()
-    {
-        if (!FindImg()) return;
-
-        for (int i = 0; i < _previouslyActive.Count; i++)
-        {
-            GameObject child = _previouslyActive[i];
-
-            if (child)
-                child.SetActive(true);
-        }
-
-        _previouslyActive.Clear();
-    }
+    private static bool ShouldHide(GameObject child) =>
+        (IsHidden && !ExcludedChildren.Contains(child.name)) ||
+        (LegacyQuickMap.Visible && HiddenOnMap.Contains(child.name));
 }

@@ -208,6 +208,13 @@ internal sealed class LegacyPerformanceMonitor : MonoBehaviour
         instance = host.AddComponent<LegacyPerformanceMonitor>();
     }
 
+    internal static void ToggleFromMenu(GameObject host)
+    {
+        overlayHotkeyEnabled=true;
+        if(!instance){overlayEnabled=true;instance=host.AddComponent<LegacyPerformanceMonitor>();}
+        else overlayEnabled=!overlayEnabled;
+    }
+
     private void Awake()
     {
         InitializeProcessSampler();

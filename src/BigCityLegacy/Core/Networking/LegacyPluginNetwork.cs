@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -14,7 +15,7 @@ internal static class LegacyPluginNetwork
     {
         internal NetConnect Connect;
         internal List<LegacyPluginRecord> Plugins;
-        internal bool Capable, Accepted, Welcomed, Closing;
+        internal bool Capable, ManagerInstall, ChatLength, Accepted, Welcomed, Closing;
         internal string BclVersion;
         internal uint CloseId;
         internal float Deadline;
@@ -29,7 +30,13 @@ internal static class LegacyPluginNetwork
         if (LegacyAdmissionConfig.Enabled) NetworkServer.RegisterHandler(MessageId, ReceiveServer);
     }
     internal static void StopServer() { peers.Clear(); LegacyConnectionStamp.Clear(); }
-    internal static void StartClient(NetworkClient client) { LegacyWelcomeClient.Clear(); LegacyPluginControlClient.NewConnection(); client.RegisterHandler(MessageId, ReceiveClient); }
+    internal static void StartClient(NetworkClient client)
+    {
+        LegacyWelcomeClient.Clear();
+        LegacyPluginControlClient.NewConnection();
+        ServerPolishPatches.SetClientChatLimit(0);
+        client.RegisterHandler(MessageId, ReceiveClient);
+    }
     internal static void Forget(NetworkConnection connection) { if (connection != null) peers.Remove(connection); LegacyConnectionStamp.Forget(connection); }
 
     internal static bool Attach(ref string xml)
@@ -42,6 +49,11 @@ internal static class LegacyPluginNetwork
                 if (info == null || info.Metadata == null) continue;
                 var status=LegacyPlugins.GetStatus(info.Metadata.GUID);
                 records.Add(new LegacyPluginRecord { Guid = info.Metadata.GUID, Name = info.Metadata.Name, Version = info.Metadata.Version.ToString(),SupportsActivation=status.SupportsActivation,IsEnabled=status.IsEnabled,RequiresRestart=status.RequiresRestart });
+            }
+            foreach (var capability in LegacyApiCapabilities.Records())
+            {
+                var record = records.Find(p => string.Equals(p.Guid, capability.Guid, StringComparison.OrdinalIgnoreCase));
+                if (record != null) { record.ApiProtocol = capability.ApiProtocol; record.PluginProtocol = capability.PluginProtocol; record.FeatureLevel = capability.FeatureLevel; }
             }
             records.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Guid, b.Guid));
             xml = LegacyPluginManifest.Attach(LegacyConnectionStamp.Attach(xml), records, VersionInfo.ModVersionName); return true;
@@ -59,23 +71,39 @@ internal static class LegacyPluginNetwork
     {
         if (!NetworkServer.active || !connect || connect.conn == null) return true;
         try { LegacyConnectionStamp.Capture(connect, ref xml); }
-        catch { Debug.LogWarning("[Server] Invalid connection metadata; connection rejected."); LegacyServerAdminService.Disconnect(connect,true); return false; }
-        if (!LegacyAdmissionConfig.Enabled) return !LegacyServerAdminService.TryRejectBannedConnection(connect, guid, nickname);
+        catch { LegacyPlayersLog.Record(connect, guid, nickname, null, null, "invalidMetadata"); Debug.LogWarning("[Server] Invalid connection metadata; connection rejected."); LegacyServerAdminService.Disconnect(connect,true); return false; }
+        if (!LegacyAdmissionConfig.Enabled)
+        {
+            LegacyPlayersLog.RecordWithoutPolicy(connect, guid, nickname, xml);
+            if (LegacyServerAdminService.TryRejectBannedConnection(connect, guid, nickname)) return false;
+            // Policy/alerts can be disabled independently from transport. Ignore invalid optional
+            // metadata here; never grant a transport session from an unvalidated report.
+            try
+            {
+                var plugins = LegacyPluginManifest.Extract(ref xml, out _, out _, out var protocol, out _, out var chatLength);
+                LegacyPluginTransport.Admit(connect, plugins, protocol);
+                if (chatLength) SendChatLimit(connect.conn);
+            }
+            catch (Exception ex) { Debug.LogWarning("[BCL API] Optional capability report ignored: " + ex.Message); }
+            return true;
+        }
         Peer previous;
         if (peers.TryGetValue(connect.conn, out previous) && (previous.Closing || previous.Accepted)) return false;
         var peer = new Peer { Connect = connect }; peers[connect.conn] = peer;
-        string invalid = null; bool advertised = false;
-        try { peer.Plugins = LegacyPluginManifest.Extract(ref xml, out advertised, out peer.BclVersion); }
+        string invalid = null; bool advertised = false; int transportProtocol = 0;
+        try { peer.Plugins = LegacyPluginManifest.Extract(ref xml, out advertised, out peer.BclVersion, out transportProtocol, out peer.ManagerInstall, out peer.ChatLength); }
         catch (Exception ex) { invalid = ex.Message; }
         peer.Capable = advertised;
+        LegacyPlayersLog.Record(connect, guid, nickname, peer.Plugins, peer.BclVersion, invalid != null ? "invalid" : advertised ? "reported" : "notReported");
         if (LegacyServerAdminService.TryRejectBannedConnection(connect, guid, nickname)) return false;
         var variables = Context(connect, nickname); variables["reason"] = invalid ?? "";
         if (invalid != null)
         { Reject(peer, "invalidManifest", variables); return false; }
-        var violations = LegacyAdmissionConfig.Policy.Evaluate(peer.Plugins, peer.BclVersion);
+        var violations = LegacyAdmissionConfig.Policy.Evaluate(peer.Plugins, peer.BclVersion, transportProtocol);
         if (violations.Count > 0)
         {
             if(RequestActivation(peer,violations))return false;
+            if(RequestInstallation(peer,violations))return false;
             if (violations[0].Kind == "missingManifest" || violations[0].Kind == "missingBclVersion") Reject(peer, violations[0].Kind, variables);
             else
             {
@@ -104,9 +132,31 @@ internal static class LegacyPluginNetwork
             return false;
         }
         peer.Accepted = true;
+        LegacyPluginTransport.Admit(connect, peer.Plugins, transportProtocol);
+        if (peer.ChatLength) SendChatLimit(connect.conn);
         Debug.Log("[BCL plugins] BCL version from '" + nickname + "': " + (peer.BclVersion ?? "not reported"));
         Debug.Log("[BCL plugins] Accepted '" + nickname + "': " + (peer.Plugins == null ? "no manifest (allowed by policy)" : peer.Plugins.Count + " plugins"));
         return true;
+    }
+
+    private static void SendChatLimit(NetworkConnection connection)
+        => connection.Send(MessageId, new Packet { Kind = 5, ChatLimit = (ushort)LegacyServerLimits.MaxChatLength });
+    private static bool RequestInstallation(Peer peer,List<LegacyPluginPolicy.Violation> violations)
+    {
+        if (!peer.Capable || !peer.ManagerInstall) return false;
+        var requirements = violations.Where(v => v.Rule != null && !v.ActivationTarget.HasValue &&
+                ((v.Kind == "capability" && v.Plugin == null) || v.Kind == "hardlist") &&
+                !string.Equals(v.Rule.Guid, BigCityLegacyPlugin.PluginGuid, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(v => v.Kind == "hardlist" ? 0 : 1)
+            .GroupBy(v => v.Rule.Guid, StringComparer.OrdinalIgnoreCase).Take(32)
+            .Select(g => g.First().Rule)
+            .Select(rule => new LegacyPluginPolicy.Rule { Guid = rule.Guid, Name = rule.Name, Version = rule.Version,
+                MinVersion = rule.MinVersion, MaxVersion = rule.MaxVersion }).ToList();
+        if (requirements.Count == 0) return false;
+        uint id=++nextMessage;if(id==0)id=++nextMessage;
+        peer.Closing=true;peer.CloseId=id;peer.Deadline=Time.realtimeSinceStartup+2f;
+        if(!peer.Connect.conn.Send(MessageId,new Packet {Kind=4,Id=id,Requirements=requirements}))peer.Deadline=Time.realtimeSinceStartup;
+        LegacyServerAdminService.Disconnect(peer.Connect,true);return true;
     }
     private static bool RequestActivation(Peer peer,List<LegacyPluginPolicy.Violation> violations)
     {
@@ -185,6 +235,17 @@ internal static class LegacyPluginNetwork
         {
             if (message.reader.Length > 60000) throw new FormatException("Alert packet is too large.");
             var packet = message.ReadMessage<Packet>();
+            if (packet.Kind == 5)
+            {
+                ServerPolishPatches.SetClientChatLimit(packet.ChatLimit);
+                return;
+            }
+            if(packet.Kind==4)
+            {
+                message.conn.Send(MessageId,new Packet {Kind=2,Id=packet.Id});
+                LegacyPluginManager.OfferServerRequirements(packet.Requirements,message.conn.address+":"+NetManager.me.networkPort);
+                return;
+            }
             if(packet.Kind==3)
             {
                 message.conn.Send(MessageId,new Packet { Kind=2,Id=packet.Id });
@@ -241,20 +302,39 @@ internal static class LegacyPluginNetwork
     {
         internal byte Kind; internal uint Id; internal bool Close; internal LegacyAlertMessage Alert;
         internal List<LegacyActivationChange> Changes;
+        internal List<LegacyPluginPolicy.Rule> Requirements;
+        internal ushort ChatLimit;
         public override void Serialize(NetworkWriter writer)
         {
             writer.Write((byte)1); writer.Write(Kind); writer.Write(Id);
+            if (Kind == 5) { writer.Write(ChatLimit); return; }
+            if(Kind==4) { writer.Write(Newtonsoft.Json.JsonConvert.SerializeObject(Requirements,new Newtonsoft.Json.JsonSerializerSettings {NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore,DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore}));return; }
             if(Kind==3) { LegacyActivationChange.Validate(Changes);writer.Write((byte)Changes.Count);foreach(var c in Changes){writer.Write(c.Guid);writer.Write(c.Name);writer.Write(c.Version);writer.Write(c.Enabled);}return; }
             if (Kind != 1) return;
             Alert.Validate(); writer.Write(Close); writer.Write((byte)Alert.Display); writer.Write(Alert.Duration); writer.Write(Alert.Title); writer.Write(Alert.Message);
             // Optional v2 tail; older alert clients still read the v1 English payload.
-            writer.Write((byte)2); writer.Write(Alert.TitleRu ?? ""); writer.Write(Alert.MessageRu ?? ""); writer.Write(Alert.IsWelcome); writer.Write(Alert.UpdatedAt);
+            writer.Write((byte)2); writer.Write(Alert.TitleRu ?? ""); writer.Write(Alert.MessageRu ?? ""); writer.Write(Alert.IsWelcome); writer.Write(Alert.UpdatedAt); writer.Write(Alert.Markdown);
         }
         public override void Deserialize(NetworkReader reader)
         {
             if (reader.ReadByte() != 1) throw new FormatException("Unsupported alert wire version.");
             Kind = reader.ReadByte(); Id = reader.ReadUInt32();
+            if (Kind == 5)
+            {
+                ChatLimit = reader.ReadUInt16();
+                if (ChatLimit < 1 || ChatLimit > LegacyServerLimits.MaximumChatLength ||
+                    reader.Position != reader.Length) throw new FormatException("Invalid server chat limit.");
+                return;
+            }
             if (Kind == 2) return;
+            if(Kind==4)
+            {
+                string json=reader.ReadString();
+                if(json==null||json.Length>32000)throw new FormatException("Repository request too large.");
+                var policy=LegacyPluginPolicy.Parse("{\"version\":1,\"hardlist\":"+json+"}");
+                if(policy.Hardlist.Count<1||policy.Hardlist.Count>32||reader.Position!=reader.Length)throw new FormatException("Invalid repository request.");
+                Requirements=policy.Hardlist;return;
+            }
             if(Kind==3)
             {
                 int count=reader.ReadByte();if(count<1 || count>32)throw new FormatException("Invalid activation count.");
@@ -268,6 +348,7 @@ internal static class LegacyPluginNetwork
             {
                 if (reader.ReadByte() != 2) throw new FormatException("Unsupported alert extension.");
                 Alert.TitleRu = reader.ReadString(); Alert.MessageRu = reader.ReadString(); Alert.IsWelcome = reader.ReadBoolean(); Alert.UpdatedAt = reader.ReadInt64();
+                if(reader.Position<reader.Length)Alert.Markdown=reader.ReadBoolean();
             }
             Alert.Validate();
         }

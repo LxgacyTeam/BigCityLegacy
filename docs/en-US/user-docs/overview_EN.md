@@ -1,167 +1,99 @@
 # Overview
 
-**BigCityLegacy** is a project aimed at fully restoring online functionality for the Steam version of MadOut2 BigCityOnline in order to preserve the original gameplay experience and the history of the game.
+**BigCityLegacy (BCL)** is a mod for the Steam version of MadOut2 BigCityOnline. It restores offline play and game functionality, and adds new features. It installs as a BepInEx 5 plugin.
 
-The project is a game modification distributed as a BepInEx 5 plugin.
+## Features
 
-# Features and capabilities in detail
+- Play fully offline without requiring a connection to the original online servers.
+- Run the game as a server and join it through a dedicated menu. The server offers multiple game modes, flexible configuration, and an interactive CLI. See the [server guide](server_EN.md).
+- Join the project's public multiplayer servers as soon as the mod is installed.
+- Host the main game modes: FreeRoam, RP, Race, Parkour, Cops vs Bandits, and Survival.
+- Use the server CLI and administration tools to ban or kick players, set restrictions, clear items, send messages, and manage configuration files. See the [server guide](server_EN.md).
+- Run a Mirror server to provide clients with a server list and server status. See the [server guide](server_EN.md).
+- Create custom tracks and venues for online Race, Parkour, Cops vs Bandits, and Survival events.
+- Use a shared plugin ecosystem and the BCL Plugin API.
+- Create and load custom vehicle models with [Legacy Car Porting Toolkit](https://github.com/LxgacyTeam/LegacyCarPortingToolkit).
+- Download and update plugins and vehicles from the official repository through the built-in Plugin Manager.
+- Receive automatic updates.
+- Build draggable windows and styled UI controls with LegacyUIFramework.
+- Play with fixes and additions to the original game, including:
+  - A working Antilopa L tow truck.
+  - Route guidance to a waypoint on the minimap.
+  - A typing indicator beside player names online.
+  - Character head movement in multiplayer.
+  - Obstacle checks when entering and exiting vehicles.
+  - A configurable visibility distance for messages.
+  - Additional options for the stock HUD.
+  - A kill feed in CS and CS_Sur.
+  - Graphics settings for options previously hidden or unavailable.
+  - Improved respawning after death and damage cooldown.
+  - Further fixes and gameplay improvements in Race, RaceParcur, CS, and CS_Sur.
 
-* **The mod removes the game's mandatory dependency on online servers** and provides full offline mode functionality.
-* **The mod allows you to launch the game in server mode** and **connect to it easily through a separate menu**. The server has several modes, flexible configuration, and administration through an interactive CLI interface. See the Server section for details.
-* **The server supports all main game modes**: FreeRoam, RP, Race, and Cops vs Bandits.
-  *Online Parkour is planned for restoration in future releases and is not currently supported.*
-* **The server has a full headless mode**, does not require graphics to run, and can work in a Windows or Linux console.
-* **The server has a CLI interface and an administration system**: banning and kicking players, clearing cars and drops, and reloading configs. See the Server section.
-* Ability to run a Mirror server that provides the client with a server list and server states. See the Server section.
-* **You can create custom tracks for online races and zones for Cops vs Bandits.**
-  The original so-called events, meaning tracks and zones, were fully lost because they were loaded from the server and are not stored in the game client. Therefore, loading custom events is required for these modes to work. The current release includes only a few events as templates for creating your own. See the Event creation section.
-* The mod uses LegacyUIFramework, a custom framework for creating draggable windows and styled UI elements.
-* All mod UI elements support localization and react to language changes in the game settings.
-* The mod features an auto-update system (on Windows, an external installer handles auto-updates; on other platforms, a ZIP file is downloaded for manual installation).
-* The mod includes Point Tool v2 for convenient creation of custom events: coordinate chains for checkpoints or positions.
-* The mod adds several hotkeys:
-  - `F5` - quick weather switch.
-  - `F6` - quickly spawn the last selected car; online requests respect the server `CarSpawnTimeout`.
-  - `F12` - emergency disconnect from the server, useful when the game gets stuck on a black screen.
-* The mod can remove the FPS limit by setting the limit to 10000.
-* The mod adds an option to enable player character shadows. This is enabled by default.
+This list covers the main features and leaves out some smaller fixes and improvements.
 
-# Launch arguments
+### Plugin Manager and vehicles
 
-> [!WARNING]
-> Starting with version 1.4.0, default server settings are managed by the `ServerConfig.toml` file located in `BigCityLegacy\config`.
-> See the relevant section for details: [Server Configuration Description](./server_EN.md)
+Use the in-game **Plugin Manager** to install and manage plugins and vehicle models. Download packages from the [official repository](https://github.com/LxgacyTeam/community-plugins) in the **Repository** tab. The **Installed** tab lets you remove or disable packages, change their settings, and view their details. Install, update, and removal actions are added to the **Queue**.
 
-The mod has many launch parameters, or launch arguments, passed to the game executable. They are used mostly for launching the server, but there are also client-side parameters.
+**Apply all** downloads and prepares the packages. The manager lets you know when an operation requires a restart. During gameplay it displays a hint and offers to restart the next time you open the manager. Settings for plugins that support Native UI are accessible from the installed plugin list.
 
-**Arguments are passed like this:**
+Press **~** to open Plugin Launcher and access menus for plugins with their own interface. You can reassign the key in the controls settings.
 
-```
-game.exe -arg1 -arg2 -arg3
-```
+The manager can notify you of available updates and new packages. Use its settings to configure notifications, manifest caching, and preloading.
 
-Arguments with values use a strict colon syntax:
+To install a vehicle ZIP manually, place it in `BigCityLegacy/vehicles`. Vehicles from the repository can be installed and disabled in the manager. When you join a server, the manager can offer to install a missing required plugin from the selected repository. See the [server plugin policy](server_EN.md#plugin-admission-and-bcl-version).
+
+### Hotkeys
+
+| Default key | Action |
+| --- | --- |
+| `M` | Tap to open or close the map over gameplay. Hold to display it until release. Use Back or Esc to close it. |
+| `~` (`BackQuote`) | Open Plugin Launcher. Right-click an entry to pin it at the top. |
+| `F1` | Toggle the HUD. |
+| `F5` | Change the weather. |
+| `F6` | Spawn the last vehicle selected in the garage or phone, according to the player setting. Online, the server spawn interval applies. |
+| `F12` | Open the dialog for disconnecting from the game server. |
+
+Change key bindings under **Keyboard**. While using the free camera, **Esc** opens the game menu and keeps free camera mode active.
+
+## Launch arguments
+
+Pass arguments to the game executable. Use the `-key:value` format and put values containing spaces in double quotes.
+
+### Client arguments
+
+| Argument | Purpose |
+| --- | --- |
+| `-connectIP:<address>`, `-connectPort:<port>` | Set the address and port for direct connection. |
+| `-useMaster`, `-masterIP:<address>`, `-masterPort:<port>` | Use the saved or specified Mirror for the server list. |
+| `-onlineVersion:<number>` | Set the client's online protocol version. BCL 1.5.0 caps this at 95. |
+| `-forceFullMode`, `-forceCompatMode` | Force full mode or compatibility mode. |
+| `-noUpdCheck` | Skip the update check at startup. |
+| `-perfmon` | Enable the performance monitor. |
 
 ```text
--key:value
--key:"value with spaces"
+game.exe -connectIP:127.0.0.1 -connectPort:7800
+game.exe -useMaster -masterIP:mirror.example.org -masterPort:35000
 ```
 
-#### Client arguments
-
-
-| Argument | Purpose | Accepted values |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
-| -onlineVersion:[number] | Force a client online version no higher than the global default (94). | For example, 93 |
-| -connectIP:[value] | Set the game server address for direct connection. | Game server IP/domain. |
-| -connectPort:[value] | Set the game server port for direct connection. | Game server port. |
-| -useMaster | Automatically use the specified/saved master server. | - |
-| -masterIP:[value] | Set the master server address. | Mirror server IP/domain. |
-| -masterPort:[value] | Set the master server port. | Mirror server port. |
-| -forceFullMode | Force the mod to run in full mode on game versions below 9.4. | - |
-| -forceCompatMode | Force the mod to run in Compatibility Mode. | - |
-| -noUpdCheck | Disable automatic update checking on game or server startup. | - |
-| -perfmon | Enable the performance monitor (an overlay displaying statistics on resource usage and load). | - |
-
-#### Server arguments
-
-
-| Argument | Purpose | Accepted values |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| -bend_GameServer | Launch the game in server mode. | - |
-| -batchmode -nographics | Use headless mode. Recommended. | - |
-| -port:[value] | Port of the launched game server. | 0-65535 |
-| -maxConn:[value] | Maximum number of players on the launched server. | 1-100 |
-| -Mode:[value] | Game mode on the server. | None / RP / Race / CS / CS_Sur |
-| -maxCars:[value] | Maximum possible number of cars on the server.<br />Default: 100 | Number of cars; 0 = unlimited. |
-| -maxCarsByPlayer:[value] | Maximum possible number of cars per player.<br />Default: 15 | Number of cars; 0 = unlimited. |
-| -maxVinylLayers:[number] | Vinyl layers per vehicle, including body and glass. Default: 1024. | 1..4096; 0 = transport maximum 4096 |
-| -CarSpawnTimeout:[value] | Minimum interval between car spawns by the same player. Default: 1000 ms. | Integer milliseconds; 0 = no delay. |
-| -maxNikLength:[value] | Maximum possible player nickname length on the server.<br />Default: 20 | Nickname length; 0 = unlimited. |
-| -noChatEvents | Disables chat notifications about server events, currently player connect/disconnect messages. | - |
-| -idleKickTimeout:[value] | Timeout before kicking a player for inactivity, idle-kick.<br /><br />Default: 120s | `{n}` or `{n}s` - value in seconds; `{n}ms` - value in milliseconds. Examples: 120, 60s, 90000ms; 0 = disables idle-kick. |
-| -disconnectedKickTimeout:[value] | Session retention after disconnection, independent of AFK. Default: 30 seconds. | 30s; 0 = off |
-| -useVanillaRespawn | Enables the original respawn system after death, disabling RespawnPoints.json. | - |
-| -masterServer | Launch the mirror server. | - |
-| -serversList:[path] | Manually specify the path to the mirror server config. By default, the config is read from BigCityLegacy/config/ServersList.json. Use only if you want to specify another file. | Path to the Mirror server config file. |
-| -serverConfig:[path] | ServerConfig.toml | BigCityLegacy/config/ServerConfig.toml |
-| -eventsDir:[path] | Directory of individual event JSON files. | BigCityLegacy/events |
-| -eventsList:[path] | Legacy collection used only for migration into individual event files. | Path to the old Events.json. |
-| -respawnPoints:[path] | Manually specify the path to the respawn point list file. By default, the list is read from BigCityLegacy/RespawnPoints.json. Use only if you want to specify another file. | Path to the respawn point file. |
-| -banList:[path] | Manually specify the path to the list of banned players. By default, the list is read from BigCityLegacy/BanList.json. Use only if you want to specify another file. | Path to the list of banned players. |
-| -masterDebug | Print detailed logs about mirror server operation. | - |
-| -verboseServerConsole | Print the full game log to the server console. Noisy mode. | - |
-| -noServerConsole | Do not open the server console window. Fully background launch. | - |
-| -noServerCLI | Disable the server CLI interface. | - |
-
-#### Usage examples
-
-Launch the game with a game server specified in advance:
-
-```
-game.exe -connectIP:1.2.3.4 -connectPort:7800
-```
-
-Launch the game with a mirror server specified in advance:
-
-```
-game.exe -useMaster -masterIP:1.2.3.4 -masterPort:35000
-```
-
-Launch the **server** in base mode, game server only:
-
-```
-game.exe -bend_GameServer -batchmode -nographics -port:7800 -maxConn:32 -Mode:Race
-```
-
-Set `masterServer = false` in TOML for this base server example. [Server configuration](./server_EN.md) describes the options.
-
-
-Launch the **server** in master mode, game server + mirror:
-
-```
-game.exe -bend_GameServer -batchmode -nographics -port:7800 -maxConn:32 -Mode:Race -masterServer
-```
-
-Launch the **server** in master mode with custom limits:
-
-```
-game.exe -bend_GameServer -batchmode -nographics -port:7800 -maxConn:32 -Mode:Race -masterServer -maxCars:100 -maxCarsByPlayer:15 -maxNikLength:20 -idleKickTimeout:120s
-```
-
-Launch the **server** in master mode with custom config files:
-
-```
-game.exe -bend_GameServer -batchmode -nographics -port:7800 -maxConn:32 -Mode:Race -masterServer -serversList:myservers.json -eventsList:myevents.json
-```
+### Server arguments
 
 > [!NOTE]
-> The mod package includes `runServer.cmd` and `runServer.sh` scripts for quickly launching a server. Server parameters are configured in `BigCityLegacy/config/ServerConfig.toml`.
+> Server options and startup examples are available in the [server guide](server_EN.md).
+
+The server reads `BigCityLegacy/config/ServerConfig.toml`. Launch it with `-bend_GameServer` and use `-serverConfig:<path>` to select another configuration file. See [Start the server](server_EN.md#start-the-server).
 
 # Compatibility Mode
 
-> [!NOTE]
-> The mod fully supports only game version `9.4`, which is the latest Steam version.
-
-When launched on earlier game versions, the mod runs in Compatibility Mode and attempts to provide basic functionality without online features.
+BCL fully supports game version `9.4`, the latest Steam release. On older versions, it starts in Compatibility Mode and attempts to provide basic offline functionality.
 
 > [!WARNING]
-> Stable operation of the game and its offline functionality in Compatibility Mode is **not guaranteed**.
+> Compatibility Mode is an early implementation. Stable operation of the game and its offline features is **not guaranteed**.
 
-Compatibility Mode and support for older game versions are planned to be improved in the future.
+## Connecting to a server
 
-# Connecting to a server
-
-The mod provides several official public servers available immediately after entering the game.
-
-You can connect to a server through the **Server Connection** window.
-
-There are 2 tabs: **Master Connection** and **Direct Connection**.
-
-When connecting to a Master, the game receives the server list from it and displays it in the menu. The address and port are saved.
-
-When using direct connection, the game immediately connects to the game server by IP and port. In this case, the online status will not be shown in the menu.
+Under **Online**, select a server from the list or open **Connect to server**. Use **Connect to Master** to specify a Mirror and load its lobby list. Use **Direct connect** to enter the game server's address and port. The **Player** settings control how the server list is loaded on startup.
 
 ## Connection identifiers
 
-At startup BCL collects a minimal machine fingerprint without elevation and sends it only to the server you join. Available board, OS installation, system disk and physical NIC identifiers are packed in a reversibly encoded HEX string. Linux machine-id is sent only as a separate application-derived ID. Servers use this for bans; see the [server guide](server_EN.md#machine-bans) for details and limitations.
+At startup BCL collects a minimal machine fingerprint without elevation and sends it only to the server you join. It contains available identifiers for the motherboard, OS installation, system disk, and physical network adapters in a reversibly encoded hexadecimal string. The Linux machine ID is sent only as a separate application-derived ID. Servers use this data for bans. See the [server guide](server_EN.md#machine-bans) for details and limitations.

@@ -19,9 +19,11 @@
 ## Key features
 
 - Run your own game server with flexible configuration and administration.
-- Support for all online modes: FreeRoam, RP, Race, and Cops vs Bandits.
-- Ability to create custom tracks and locations for online races and Cops vs Bandits.
-- Additional settings and hotkeys. See the Wiki.
+- Support for all online modes: FreeRoam, RP, Race, Parkour, Cops vs Bandits and Survival.
+- Advanced plugin support and an in-game repository
+- Ability to create custom tracks and locations for online events.
+- Fixes for bugs and shortcomings in the original game
+- Additional features, improvements, and settings (see Wiki)
 
 ## Compatibility
 

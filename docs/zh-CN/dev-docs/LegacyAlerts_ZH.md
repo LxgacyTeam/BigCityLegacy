@@ -1,76 +1,111 @@
-# BigCityLegacy.Api.LegacyAlerts
+[Русский](../../ru-RU/dev-docs/LegacyAlerts_RU.md) | [English](../../en-US/dev-docs/LegacyAlerts_EN.md) | [中文](../../zh-CN/dev-docs/LegacyAlerts_ZH.md)
 
-BigCityLegacy 客户端 API，用于在 MadOut2 中显示 LegacyUIFramework 对话框和提示。
+# Alerts
 
-## 公开签名
+`BigCityLegacy.Api.LegacyAlerts` 显示本地通知并支持服务器发送，等价上下文接口为 `context.UI.Alert`。
+
+## LegacyAlertDisplay
+
+| Value | 用途 |
+|---|---|
+| Small | 小通知窗口。 |
+| Large | 大通知窗口。 |
+| Hint | 定时提示，永不阻挡输入或激活光标。 |
+
+
+## LegacyAlertOptions
+
+| Field | Default | 说明 |
+|---|---|---|
+| Message / MessageRu | "" / null | 正文/俄语翻译，各最多 8000 字符。 |
+| Title / TitleRu | "" / null | 标题/翻译，各最多 160 字符。 |
+| Display | Small | LegacyAlertDisplay |
+| Duration | 6f | 秒：0.1..3600。 |
+| HintWidth | 650f | 提示宽度 100..4096，受屏幕限制。 |
+| BlockInput | true | Small/Large 是否阻挡输入，Hint 忽略此项。 |
+| Markdown | false | true 时 Large 使用 Markdown，Hint/Small 保持纯文本。 |
+
+
+### `Show(LegacyAlertOptions options)`
+
+以完整选项显示本地通知，拒绝 null 和非有限数值。
 
 ```csharp
-namespace BigCityLegacy.Api
-{
-    public enum LegacyAlertDisplay { Small, Large, Hint }
-
-    public static class LegacyAlerts
-    {
-        public static void Show(string message,
-            LegacyAlertDisplay display = LegacyAlertDisplay.Small,
-            string title = "", float duration = 6f);
-        public static void ShowLocalized(string message, string messageRu,
-            LegacyAlertDisplay display = LegacyAlertDisplay.Small,
-            string title = "", string titleRu = null, float duration = 6f);
-        public static void Small(string message, string title = "");
-        public static void Large(string message, string title = "");
-        public static void Hint(string message, float duration = 6f);
-    }
-}
+LegacyAlerts.Show(new LegacyAlertOptions {
+    Message="Saved", MessageRu="Сохранено", Display=LegacyAlertDisplay.Hint, HintWidth=480
+});
 ```
 
 
-| 类型 | 显示方式 |
-| --- | --- |
-| `Small` | 带 HintBox 的可拖动窗口。较长内容自动滚动；任一语言的正文超过 1000 字符时切换为 Large。 |
-| `Large` | 带 ScrollView 的可拖动窗口，适合规则和长文本。 |
-| `Hint` | 屏幕顶部的 HintBoxAlt，持续时间以秒计。BCL 使用 `ScaleMultiplier = 1.5f`；新 hint 替换当前 hint。 |
-
-`Small` 和 `Large` 使用 `LegacyUIInputBlockMode.Window`，只在窗口范围内屏蔽输入。显示期间启用鼠标，最后一个交互式 Alert/Dialog 关闭后，在兼顾其他原生菜单的情况下恢复先前状态。`Hint` 使用 `LegacyUIInputBlockMode.None`，是非交互式后台通知，不显示鼠标、不影响玩家操作，也不计入模态状态。对话框使用 LegacyUIFramework 动画；HintBoxAlt 还可通过 BCL 的视觉设置使用背景和 backdrop blur。LegacyAlerts 的公开方法不提供逐条消息的样式参数。
-
-## 插件示例
+Large Markdown 示例：
 
 ```csharp
-using BepInEx;
-using BigCityLegacy.Api;
-
-[BepInPlugin("com.example.notifications", "Notification Example", "1.0.0")]
-[BepInDependency("com.bigcitylegacy.baseplugin", "1.4.2")]
-public sealed class NotificationExample : BaseUnityPlugin
-{
-    private void Start()
-    {
-        LegacyAlerts.Small("Operation completed.", "Result");
-        LegacyAlerts.Large("First paragraph.\n\nSecond paragraph.", "Details");
-        LegacyAlerts.Hint("Settings saved.", duration: 5f);
-        LegacyAlerts.Show("Download finished.", LegacyAlertDisplay.Hint,
-            title: "Download", duration: 8f);
-        LegacyAlerts.ShowLocalized("Operation complete", "Операция завершена",
-            LegacyAlertDisplay.Small, title: "Result", titleRu: "Результат");
-    }
-}
+LegacyAlerts.Show(new LegacyAlertOptions {
+    Display=LegacyAlertDisplay.Large, Markdown=true,
+    Message="# Rules\n\nRead the [website](https://example.com)."
+});
 ```
 
 
-`Show` 为通用方法，`Small`、`Large`、`Hint` 为简写。需要带标题的 hint 时使用 `Show` 或 `ShowLocalized`。模态窗口的空标题会替换为本地化的“通知”。
+### `Show(string message, LegacyAlertDisplay display = Small, string title = "", float duration = 6f)`
 
-## 文本、本地化与限制
+使用默认宽度和输入阻挡的简写。
 
-`ShowLocalized` 接收主要文本及可选的俄语版本。`messageRu` 必须显式传入字符串或 `null`，`titleRu` 可省略。俄语字段按当前游戏语言选择，消息打开期间切换语言也会更新。俄语正文/标题缺失或为空时，分别回退至对应的主要字段，不会自动翻译。
+```csharp
+LegacyAlerts.Show("Saved", LegacyAlertDisplay.Small, "Plugin", 5);
+```
 
-本地 API 接收普通 C# 字符串：`"\n"` 为换行，`"\t"` 为制表。`"\\n"` 包含反斜杠和字母 n，不会再次解码。此 API 不替换 `{nickname}`、`{reason}` 等服务器占位符，且禁用 rich text。
 
-标题上限为 160 字符，正文为 8000 字符；两种语言分别按 `string.Length` 检查。`duration` 必须为 `0.1..3600` 秒内的有限数值，默认 `6f`。所有显示类型均检查该参数，但只有 Hint 使用它控制显示时长。类型、长度或时长无效时会同步抛出 `ArgumentException`。主要文本中的 `null` 转为空字符串。
+### `ShowLocalized(message, messageRu, display = Small, title = "", titleRu = null, duration = 6f)`
 
-允许从后台线程调用：API 验证参数并通过锁保护的队列传递消息，Unity UI 在主线程创建。传递队列最多保存 32 条消息，溢出时丢弃最旧的一条；客户端对话框队列也最多为 32 条。Hint 从实际显示时开始计时。此接口仅用于客户端，服务器不创建 UI。
+所有类型（包括 Hint）均使用 `LegacyUIInputBlockMode.Window`，只在窗口范围内屏蔽输入。显示期间启用鼠标；最后一个 Alert/Dialog 关闭后，如果之前隐藏鼠标，则在兼顾其他原生菜单的情况下恢复隐藏状态。对话框使用 LegacyUIFramework 动画；HintBoxAlt 还可通过 BCL 的视觉设置使用背景和 backdrop blur。LegacyAlerts 的公开方法不提供逐条消息的样式参数。
 
-## 与服务器 Alerts 的关系
+```csharp
+LegacyAlerts.ShowLocalized("Saved", "Сохранено", title: "Plugin", titleRu: "Плагин");
+```
 
-本地调用不发送网络消息，也不读取 Alerts.toml。服务器模板、变量、`alert` 命令及 welcome 参见[服务器文档](../user-docs/server_ZH.md)。Welcome 的 `updatedAt` 和“不再显示”仅适用于服务器 welcome，不属于公开本地 API 调用。
 
-[开发者文档](README.md)。
+### `Small(string message, string title = "")`
+
+6 秒且阻挡输入的 Small。
+
+```csharp
+LegacyAlerts.Small("Saved", "Plugin");
+```
+
+
+### `Large(string message, string title = "")`
+
+6 秒且阻挡输入的 Large。
+
+```csharp
+LegacyAlerts.Large("Operation complete", "Plugin");
+```
+
+
+### `Hint(string message, float duration = 6f)`
+
+默认宽度且不阻挡输入的提示。
+
+```csharp
+LegacyAlerts.Hint("Added to queue", 3);
+```
+
+
+### `SendTo(LegacyNetworkPeer peer, LegacyAlertOptions options)`
+
+仅服务器和 Unity 主线程，返回入队结果而非显示确认。peer 来自 context.UI.Clients。
+
+```csharp
+foreach (var peer in context.UI.Clients)
+    LegacyAlerts.SendTo(peer, new LegacyAlertOptions { Message="Server notice", BlockInput=false });
+```
+
+
+## 本地和远程限制
+
+静态本地通知接口可由工作线程调用并入队；队列最多 32 条，超出时丢弃最旧项。上下文调用须在 Unity 主线程。远程 JSON 最多 16 KiB UTF-8，客户端需支持 Native UI。俄语使用非空 *Ru 字段，否则使用主文本。
+
+---
+
+源文件：[LegacyAlerts.cs](../../../src/BigCityLegacy/API/LegacyAlerts.cs)。[开发者文档](README.md)。

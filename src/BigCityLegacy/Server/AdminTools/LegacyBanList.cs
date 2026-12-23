@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -174,10 +174,12 @@ internal static class LegacyBanList
         { error = "Ban type must be 1 (GUID), 2 (GUID/IP), 3 (GUID/fingerprint) or 4 (linked GUID/IP/fingerprint)."; return false; }
         string guid = NormalizeGuid(player.Guid), ip = NormalizeIp(player.Ip);
         string fingerprint = player.Fingerprint;
-        if (banType >= BanTypeNode && !LegacyNodeCodec.Usable(fingerprint))
+        bool usableFingerprint = LegacyNodeCodec.Usable(fingerprint);
+        if (banType == BanTypeNode && !usableFingerprint)
         { error = "Client has no usable fingerprint (at least two independent groups required)."; return false; }
-        if (banType >= BanTypeNode) fingerprint = fingerprint.ToUpperInvariant();
-        if (guid.Length == 0 || ((banType == BanTypeIp || banType == BanTypeNodeIp) && ip.Length == 0))
+        if (banType >= BanTypeNode) fingerprint = usableFingerprint ? fingerprint.ToUpperInvariant() : null;
+        if (banType == BanTypeNodeIp ? guid.Length == 0 && ip.Length == 0 && !usableFingerprint :
+            guid.Length == 0 || banType == BanTypeIp && ip.Length == 0)
         { error = "The player has no identifier for this ban type."; return false; }
         EnsureLoaded();
         lock (Sync)
@@ -186,7 +188,7 @@ internal static class LegacyBanList
                 if (entry != null && entry.Type == banType && LegacyAdminTime.IsActive(entry.Until, LegacyAdminTime.Now) &&
                     (MatchesGuid(entry,guid) || (banType == BanTypeGuid ? false : banType == BanTypeIp ? string.Equals(entry.IP, ip, StringComparison.OrdinalIgnoreCase) :
                         entry.Fingerprints != null && entry.Fingerprints.Exists(f => LegacyNodeCodec.Matches(f,fingerprint)) ||
-                        banType == BanTypeNodeIp && (entry.IP == ip || entry.IPs != null && entry.IPs.Contains(ip)))))
+                        banType == BanTypeNodeIp && ip.Length > 0 && (entry.IP == ip || entry.IPs != null && entry.IPs.Contains(ip)))))
                 { error = "This ban already exists as BanID " + entry.BanID + "."; return false; }
             BanListConfig previous = CloneConfig();
             BanEntry added = config.Bans.Find(e => e != null && e.Type == 0 && guid.Length > 0 && SameGuid(e.GUID, guid));
@@ -196,9 +198,9 @@ internal static class LegacyBanList
                 config.Bans.Add(added);
             }
             added.Type = banType;
-            added.GUIDs = banType == BanTypeNodeIp ? new List<string> { guid } : null;
-            added.IPs = banType >= BanTypeNode ? new List<string> { ip } : null;
-            added.Fingerprints = banType >= BanTypeNode ? new List<string> { fingerprint } : null;
+            added.GUIDs = banType == BanTypeNodeIp ? (guid.Length > 0 ? new List<string> { guid } : new List<string>()) : null;
+            added.IPs = banType >= BanTypeNode ? (ip.Length > 0 ? new List<string> { ip } : new List<string>()) : null;
+            added.Fingerprints = banType >= BanTypeNode ? (usableFingerprint ? new List<string> { fingerprint } : new List<string>()) : null;
             added.Nickname = player.Nickname ?? string.Empty;
             added.Until = until;
             added.Reason = string.IsNullOrWhiteSpace(reason) ? null : reason;
@@ -432,10 +434,11 @@ internal static class LegacyBanList
 
             if (entry.Type == BanTypeNode || entry.Type == BanTypeNodeIp)
             {
-                if (entry.Fingerprints == null || entry.Fingerprints.Count == 0 || entry.Fingerprints.Count > MaxNodes ||
+                if (entry.Type == BanTypeNode && (entry.Fingerprints == null || entry.Fingerprints.Count == 0) ||
+                    entry.Fingerprints != null && entry.Fingerprints.Count > MaxNodes ||
                     entry.IPs != null && entry.IPs.Count > MaxIPs) throw new InvalidDataException("Invalid hardware ban aliases for BanID " + entry.BanID);
                 var nodes = new List<string>();
-                foreach (string node in entry.Fingerprints)
+                foreach (string node in entry.Fingerprints ?? new List<string>())
                 { if (!LegacyNodeCodec.Usable(node)) throw new InvalidDataException("Invalid hardware ban fingerprint."); string value = node.ToUpperInvariant(); if (!nodes.Contains(value)) nodes.Add(value); }
                 entry.Fingerprints = nodes;
                 var addresses = new List<string>();
@@ -444,6 +447,8 @@ internal static class LegacyBanList
                 { string value = NormalizeIp(address); if (value.Length > 0 && !addresses.Contains(value)) addresses.Add(value); }
                 if (addresses.Count > MaxIPs) throw new InvalidDataException("Too many hardware ban IP aliases.");
                 entry.IPs = addresses;
+                if (entry.Type == BanTypeNodeIp && entry.GUIDs.Count == 0 && addresses.Count == 0 && nodes.Count == 0)
+                    throw new InvalidDataException("Type 4 ban requires at least one GUID, IP or fingerprint for BanID " + entry.BanID);
             }
 
             if (entry.Type < 0 || entry.Type > BanTypeNodeIp)

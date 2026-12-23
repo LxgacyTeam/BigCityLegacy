@@ -4,7 +4,9 @@ using UnityEngine;
 [DefaultExecutionOrder(30000)]
 internal sealed class LegacyRemoteLook : MonoBehaviour
 {
-    private static ConfigEntry<bool> setting;
+    internal const string PlayerPrefsKey = "BCL.RemoteHeadLook";
+    private static bool initializedSettings;
+    private static bool enabledSetting = true;
     private PlayerControl player;
     private Animator boundAnimator;
     private readonly LegacyLookRig rig = new LegacyLookRig();
@@ -16,11 +18,13 @@ internal sealed class LegacyRemoteLook : MonoBehaviour
 
     internal static bool Enabled
     {
-        get => setting == null || setting.Value;
+        get => enabledSetting;
         set
         {
-            if (setting == null) return;
-            setting.Value = value;
+            if (!initializedSettings || enabledSetting == value) return;
+            enabledSetting = value;
+            PlayerPrefs.SetInt(PlayerPrefsKey, value ? 1 : 0);
+            PlayerPrefs.Save();
             if (!value)
                 foreach (var look in Resources.FindObjectsOfTypeAll<LegacyRemoteLook>()) look.ResetPose();
         }
@@ -28,13 +32,31 @@ internal sealed class LegacyRemoteLook : MonoBehaviour
 
     internal static void Configure(ConfigFile config)
     {
-        setting = config.Bind("Client", "RemoteHeadLook", true,
-            "Remote characters follow their synchronized camera direction, on foot and in vehicles.");
+        if (PlayerPrefs.HasKey(PlayerPrefsKey))
+        {
+            enabledSetting = PlayerPrefs.GetInt(PlayerPrefsKey, 1) != 0;
+        }
+        else
+        {
+            // Import the old BepInEx value without registering a persistent config setting.
+            var key = new ConfigDefinition("Client", "RemoteHeadLook");
+            bool save = config.SaveOnConfigSet;
+            config.SaveOnConfigSet = false;
+            try
+            {
+                enabledSetting = config.Bind(key, true).Value;
+                config.Remove(key);
+            }
+            finally { config.SaveOnConfigSet = save; }
+            PlayerPrefs.SetInt(PlayerPrefsKey, enabledSetting ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+        initializedSettings = true;
     }
 
     internal static void Attach(PlayerControl value)
     {
-        if (setting == null || !value || NetManager.isServer || LegacyCommandLine.HasServerArg() ||
+        if (!initializedSettings || !value || NetManager.isServer || LegacyCommandLine.HasServerArg() ||
             value.isUsedInMenu || value.net_control && value.net_control.hasAuthority) return;
         var input = value.input ? value.input : value.inputOwner;
         if (input && input.type != InputControl.Type.NetUser || !input && !value.net_control) return;
@@ -60,7 +82,7 @@ internal sealed class LegacyRemoteLook : MonoBehaviour
         initialized = hasReceived = false; weight = bodyWeight = previousYaw = 0; poseFrame = -1;
     }
 
-    private bool IsRemote => setting != null && setting.Value && player && NetManager.isOnlineClient &&
+    private bool IsRemote => initializedSettings && enabledSetting && player && NetManager.isOnlineClient &&
         !NetManager.isServer && !player.isUsedInMenu && !player.isDead &&
         !(player.net_control && player.net_control.hasAuthority) &&
         !(player.input && player.input.type != InputControl.Type.NetUser) &&

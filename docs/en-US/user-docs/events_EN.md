@@ -1,150 +1,56 @@
 # Online events
 
-**Online events** are periodically launched events on servers running `Race`, `CS`, or `CS_Sur` modes. Depending on the mode, they are either race tracks or locations for Cops vs Bandits shootouts. Their database is loaded by the game client from the server, and the game itself does not store prebuilt tracks and locations. Because of this, the original tracks and locations were lost permanently.
+Online events are race and parkour tracks, Cops vs Bandits arenas, and Survival locations. The server loads the event files and sends the selected event data to participants. Use the [included tracks and locations](../../../config_example/events) or create your own with [LegacyEventEditor](https://github.com/LxgacyTeam/LegacyEventEditor).
+.
 
-For that reason, the mod implements a mechanism for loading a custom event database from a JSON file. This makes it possible to create events manually.
+## Joining online events
 
-Events are stored by category in `BigCityLegacy/events`: one JSON file contains one event object. Its directory must match the `mode` field:
+**Player → Automatically join events** signs you up when a race, parkour, Cops vs Bandits or Survival lobby opens. This setting is enabled by default. Turn it off to join through the invitation yourself. If you withdraw, the game will skip automatic signup for that event.
 
-| Directory | Event mode |
-| --- | --- |
-| `Race` | `Race`, `RaceParcur` (also `Parkur`) |
-| `CS` | `CS` |
-| `CS_Sur` | `CS_Sur` (also `Survival`) |
+## Creating and editing events in LegacyEventEditor
 
-For example: `BigCityLegacy/events/Race/airport_01.json`, `BigCityLegacy/events/CS/CopsVsBandits_airport.json`, `BigCityLegacy/events/CS_Sur/Survival_01.json`. The filename may differ from the JSON `name`. Files in the `events` root are not loaded; an event in the wrong category is skipped with a warning.
+1. Install [LegacyEventEditor](https://github.com/LxgacyTeam/community-plugins/tree/main/plugins/LegacyEventEditor) through Plugin Manager and apply the queue. For a manual installation, extract the package into the game directory with BCL 1.5.0 installed. Remove the old LegacyParkourEditor DLL if you used that editor.
+2. Enter single-player. Press **F11** or select **Legacy Event Editor** in Plugin Launcher, then choose the event editor.
+3. Use **File → New** and choose a mode. To edit an existing event, use **File → Open** and select its category.
+4. Set the event properties. The display name is what players see. The `name` field identifies the event within its mode, and the filename determines where it is saved. Give a new track a unique `name`.
+5. Place points in the world and adjust them in the inspector. Select a point in the world or in **Objects**. Middle mouse toggles camera and cursor control. Press **1 / 2 / 3** to move, rotate or scale. **Shift + click** adds to the selection, and **Ctrl+Z / Ctrl+Shift+Z** undo and redo changes.
+6. Press **Ctrl+S** to save the JSON in its mode folder. Use **File → Save as** for a separate copy. Give the copy a different `name` if both versions will run on the same server.
 
-Use `-eventsDir:path` or `files.eventsDir` in the server configuration to select another root directory with the same three categories.
+## Online races: creating tracks
 
-At the moment, the mod only ships with a few ready-made events as templates for creating new ones. A larger database is planned soon and will be distributed together with the mod so the experience for regular players is as pleasant as possible. If you want to help create events and submit your work, send it to the corresponding topic in the Discussions section.
+Place starting positions (`Ctrl+C`) and checkpoints (`Ctrl+X`) in running order. Rotate the starts toward the first leg. Set a checkpoint's radius in the inspector. The cylinder around a selected checkpoint shows its trigger area.
 
-# Online races: creating tracks
+In the event properties, choose a sprint or a lap race, set the reward, and enable checkpoint respawn if desired. **Allow nitro purchases** applies to the current track. Older files without this option allow purchases for races and disable them for parkour.
 
-Creating an online race means creating its track by placing checkpoints on the map. Point coordinates on the map can be obtained with Point Tool v2. See the relevant section.
+Select **Play** to test the route. The editor needs a start and at least two checkpoints. Check their order and radii. If you enabled checkpoint respawn, press **R** during the run to test it. Select **Stop** to return to editing.
 
-**A race template in the database looks like this:**
+## Parkour
 
-```json
-    {
-      "mode": "Race",
-      "name": "airport_01",
-      "displayName": "Airport Circuit Race 01",
-      "isSprint": false,
-      "laps": 3,
-      "useRespawn": true,
-      "start": [
-        { "x": -1642.374, "y": -23.585, "z": 183.954, "yaw": 183.525 },
-        { "x": -1638.155, "y": -23.044, "z": 184.996, "yaw": 177.613 },
-        { "x": -1647.588, "y": -23.197, "z": 185.731, "yaw": 176.502 },
-        { "x": -1647.714, "y": -23.136, "z": 192.009, "yaw": 176.41 },
-        { "x": -1642.523, "y": -23.136, "z": 192.331, "yaw": 178.945 },
-        { "x": -1637.525, "y": -23.136, "z": 192.426, "yaw": 178.593 }
-      ],
-      "points": [
-        { "x": -1639.268, "y": -23.605, "z": 103.205, "yaw": 175.679 },
-        { "x": -1534.495, "y": -23.357, "z": 97.345, "yaw": 90.49 },
-        { "x": -1422.056, "y": -23.575, "z": 95.94, "yaw": 90.569 },
-        { "x": -1313.92, "y": -23.386, "z": 95.309, "yaw": 90.306 },
-        { "x": -1211.561, "y": -23.275, "z": 176.372, "yaw": 41.478 },
-        { "x": -1348.206, "y": -23.156, "z": 183.326, "yaw": 270.348 },
-        { "x": -1464.071, "y": -23.439, "z": 183.758, "yaw": 270.077 },
-        { "x": -1605.617, "y": -23.363, "z": 183.96, "yaw": 270.518 }
-      ]
-    }
-```
+Create a **Parkour** event and place the start and checkpoints as you would for a race. Open the object catalog with **Ctrl+N** and place obstacles. The test run uses the in-game colliders, so you can check that the route is passable and that checkpoint and respawn settings work.
 
-**Race fields:**
+## Cops vs Bandits: creating locations
 
-`mode` - event mode. For a race, this is `Race`.
+For **CS**, place spawn points for both teams. **Ctrl+X** places a cop spawn and **Ctrl+C** places a bandit spawn. For **CS_Sur**, **Ctrl+X** places a shared Survival spawn. Set each point's position and facing. Set the dropped-item cleanup radius in the event properties. Check the positions in the editor and run a test match on the server.
 
-`name` - unique race name in the database.
+## Installing events on a server
 
-`displayName` - displayed race name.
+Copy the saved JSON to the matching category on the server. The default root is `BigCityLegacy/events`. If you configured `[files] eventsDir` or `-eventsDir:<path>`, use that directory.
 
-`isSprint` - sets the race type to Sprint.
+| Event | Folder | `Mode` in ServerConfig.toml |
+| --- | --- | --- |
+| Race | `Race/` | `Race` |
+| Parkour | `Parkour/` | `RaceParcur` |
+| Cops vs Bandits | `CS/` | `CS` |
+| Survival | `CS_Sur/` | `CS_Sur` |
 
-`laps` - number of laps in the race. If set to `0`, the number of laps will be chosen randomly: 1 or 2.
+On a running server, use `reloadcfg` between matches and check the log for the result. Restart the server after changing `Mode` or the `eventsDir` path. Copy the event JSON files to the server and keep the editor's working copies and history in the client installation. [Server configuration](server_EN.md)
 
-`useRespawn` - whether players can respawn at the last checkpoint.
+If an event is missing from rotation, check `Mode`, the file category and `[BCL Events]` messages in the server log. Large tracks are sent to BCL clients in chunks. The resulting track XML is limited to 4 MiB.
 
-`start` - array of starting points. The number of points defines the maximum number of race participants. The order of points in the array is also tied to the order of participants. For example, the third participant will spawn at the third starting point.
+### Existing event files
 
-`points` - array of checkpoints in order. If several laps are specified, the game duplicates checkpoints automatically.
+When the server loads an older combined `Events.json`, it splits the events into category folders and keeps the original file. Parkour files in `Race/` can still be loaded. When you move one into `Parkour/`, remove the duplicate because the server loads only one event with a given `name` per mode.
 
-# Cops vs Bandits: creating locations
+## Point Tool v2
 
-Creating locations, or event zones, for Cops vs Bandits is very simple. You only need to specify player spawn points. The number of points equals the number of players. The game determines the zone radius automatically based on the distance between points.
-
-The game has two variants of Cops vs Bandits: CS and CS_Sur, also known as Survival.
-
-`CS` - team deathmatch with two teams.
-
-`CS_Sur` - free-for-all deathmatch where every player fights for themselves.
-
-**A CS location template in the database looks like this:**
-
-```json
-    {
-      "mode": "CS",
-      "name": "CopsVsBandits_01",
-      "displayName": "CopsVsBandits 01",
-      "counter": [
-        { "x": -1634.599, "y": 1.314, "z": 2586.105, "yaw": 335.101 }
-      ],
-      "terror": [
-        { "x": -1603.904, "y": 1.082, "z": 2623.952, "yaw": 345.323 }
-      ]
-    }
-```
-
-Here you must specify points for each team in the `counter` and `terror` arrays. The number of points in each team must be equal.
-
----
-
-**A CS_Sur location template in the database looks like this:**
-
-```json
-    {
-      "mode": "CS_Sur",
-      "name": "Survival_01",
-      "displayName": "Survival 01",
-      "start": [
-        { "x": -1634.599, "y": 1.314, "z": 2586.105, "yaw": 335.101 },
-        { "x": -1603.904, "y": 1.082, "z": 2623.952, "yaw": 345.323 }
-      ]
-    }
-```
-
-Here you simply specify player spawn points in the `start` array.
-
-The remaining fields are already familiar from races:
-
-`mode` - event mode: `CS` or `CS_Sur`.
-
-`name` - unique location name in the database.
-
-`displayName` - displayed location name.
-
-# Point Tool v2
-
-Point Tool v2 is used to determine point coordinates on the map. It can save an array of coordinates directly to a file so they can later be copied into the config conveniently.
-
-**Main features:**
-
-* Get a point coordinate on the map from the camera or player position.
-* Save an array of coordinates to a file.
-* Display visual/interactive markers on the map.
-* Teleport the player to coordinates or to the camera position.
-* Delete saved points one by one or clear all points at once.
-
-The tool is launched from the game settings.
-
-**There are 3 hotkeys:**
-
-`Z` - writes the current camera coordinates to `BigCityLegacy/pos_out.txt`. Coordinates are written as a list so they can be easily copied into JSON. The file is cleared on every new game launch, so remember to copy the coordinates while the game is still running.
-
-`X` - removes the last coordinate from the file.
-
-`F9` - copies the current coordinate to the clipboard.
-
-For convenient coordinate saving, it is recommended to fly around the map with the free camera, enabled with **F**, and record coordinates.
+Open Point Tool from the same F11 menu in single-player or online. Use it to view and copy coordinates. Use LegacyEventEditor to place points, test routes, and save events.

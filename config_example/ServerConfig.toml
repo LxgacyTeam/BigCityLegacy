@@ -11,11 +11,18 @@ maxCarsByPlayer = 15
 maxVinylLayers = 1024
 CarSpawnTimeout = 1000
 maxNikLength = 20
+maxChatLength = 60
 idleKickTimeout = "120s"
 disconnectedKickTimeout = "30s"
 noChatEvents = false
 noKillChat = false
 noCsDamageCooldown = false
+# Apply the same respawn protection outside CS/CS_Sur.
+globalDamageCooldown = false
+# Skip the PlayerXml/CarXml schema check. Transport and vinyl limits still apply.
+noXmlValidation = false
+# Include installed custom vehicles in online race and parkour pools.
+raceUseCustomCars = false
 useVanillaRespawn = false
 requireFingerprint = false
 
@@ -30,7 +37,10 @@ masterDebug = false
 [files]
 # Relative paths resolve from the game directory. Empty values use defaults.
 serversList = ''
+vehiclesDir = ''
 eventsDir = ''
+# Optional JSON file with named race and parkour vehicle categories.
+raceCarPools = ''
 respawnPoints = ''
 banList = ''
 pluginsPolicy = ''
@@ -46,4 +56,6 @@ noUpdCheck = false
 logsDir = ''
 noLogging = false
 chatLogging = false
+playersLogging = false
+playersLogPlugins = false
 logLevel = "Log"

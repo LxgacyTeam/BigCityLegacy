@@ -1,13 +1,35 @@
 # 开发者文档
 
-BCL 和附加插件的全部开发文档均保存在 `docs/<语言>/dev-docs`。`user-docs` 用于玩家和管理员说明；dev-docs 之外的页面仅链接至开发资料。新增 API 文档时，应更新本索引并同步各语言版本。
+公开参考说明 BCL 契约并提供插件开发示例。内部 API 参考说明 BCL 游戏补丁及服务使用的方法。玩家和管理员说明位于 `user-docs`。
+
+## 插件 API
+
+- [上下文、版本与功能级别](PluginAPI_ZH.md)
+- [PTAPI、RPC 与 CarXml](PluginTransport_ZH.md)
+- [GEAPI 与游戏操作](GameEvents_ZH.md)
+- [Activation API](LegacyPluginActivation_ZH.md)
+
+
+## 原生 UI API
+
+- [UI 上下文、快捷键、启动器与插件设置](NativeUI_ZH.md)
+- [游戏设置、绑定与覆盖](LegacySettingsMenuHelper_ZH.md)
+- [本地化](LegacyLocalizer_ZH.md)
+- [本地与远程通知](LegacyAlerts_ZH.md)
+- [对话框、远程答复与重启](LegacyDialogs_ZH.md)
+- [仓库清单与 Markdown](PluginManager_ZH.md)
+
+
+## 构建与辅助 API
 
 - [构建 BCL](Building_ZH.md)
-- [BigCityLegacy.Api.LegacyAlerts](LegacyAlerts_ZH.md)
-- [BigCityLegacy.Api.LegacyDialogs / LegacyGame](LegacyDialogs_ZH.md)
-- [BigCityLegacy.Api.LegacyPlugins](LegacyPluginActivation_ZH.md)
 - [LegacyHelpers](LegacyHelpers_ZH.md)
-- [LegacyLocalizer](LegacyLocalizer_ZH.md)
 - [LegacyPatchManager](LegacyPatchManager_ZH.md)
-- [LegacySettingsMenuHelper](LegacySettingsMenuHelper_ZH.md)
-- [LegacyUIFramework](../../../libs/LegacyUIFramework/docs/README_ZH.md)
+
+## 内部 API
+
+- [上下文、事件分发、传输与服务器活动](InternalAPI_ZH.md)
+
+## LegacyUIFramework
+
+[LegacyUIFramework](../../../libs/LegacyUIFramework/docs/README_ZH.md)

@@ -27,8 +27,11 @@ internal static class LegacyPatchManager
     private static void PatchFullMode()
     {
         PatchClass(typeof(GeneralPatches));
+        PatchClass(typeof(MenuHotkeyPatches));
         PatchClass(typeof(OnlineProtocolPatches));
         PatchClass(typeof(PluginAdmissionPatches));
+        PatchClass(typeof(PluginApiGamePatches));
+        PatchClass(typeof(PluginApiWeaponPatches));
         PatchClass(typeof(ServerPolishPatches));
         PatchClass(typeof(TerrainShadowPatches));
         PatchClass(typeof(ExistingTerrainShadowPatches));
@@ -37,9 +40,15 @@ internal static class LegacyPatchManager
         PatchClass(typeof(SocialLinkRewardPatches));
         PatchClass(typeof(NetConnectAndControlPatches));
         PatchClass(typeof(NetUIPatches));
+        if (!NetManagerTools.isCommandLineArgHaveServerStr())
+        {
+            PatchClass(typeof(RoadNavigationPatches));
+            PatchClass(typeof(EventAutoJoinPatches));
+        }
         PatchClass(typeof(ServerConfigPatches));
         PatchClass(typeof(NetworkPatches));
         PatchClass(typeof(CarXmlNetworkPatches));
+        PatchClass(typeof(GazelVehiclePatches));
         PatchClass(typeof(ServerHeadlessOptimizationPatches));
         PatchClass(typeof(ServerPerformancePatches));
         PatchClass(typeof(ServerCarSleepPatches));
@@ -47,22 +56,55 @@ internal static class LegacyPatchManager
         //PatchClass(typeof(ServerCarPresentationPatches)); NEEDS TO REWORK
         PatchClass(typeof(ServerNetworkBufferPatches));
         PatchClass(typeof(ServerReliableSendPatches));
-        PatchClass(typeof(RaceAndWorldPatches));
+        PatchClass(typeof(RacePatches));
+#if DEBUG
+        if (DebugOnlyArgs.CarNetworkDiagnostics) PatchClass(typeof(VehicleNetworkDiagnostics));
+#endif
+        PatchClass(typeof(OnlineRacePatches));
+        PatchClass(typeof(RaceNitroPatches));
+        PatchClass(typeof(RaceRecoveryPatches));
+        PatchClass(typeof(ParkourPatches));
+        PatchClass(typeof(CsWorldPatches));
+        PatchClass(typeof(WorldSpawnPatches));
         PatchClass(typeof(InputPatches));
         PatchClass(typeof(VinylPortCameraPatches));
+        PatchClass(typeof(BigCityLegacy.Vinyls.VinylEditorRedrawPatch));
+        PatchClass(typeof(BigCityLegacy.Vinyls.VinylEditorLayerOrderPatch));
+        PatchClass(typeof(VehicleCameraSafetyPatches));
+        PatchClass(typeof(VehicleCameraSetupRecoveryPatch));
+        PatchClass(typeof(VehicleCameraPitchRecoveryPatch));
+        PatchClass(typeof(GarageSuspensionPositionPatch));
+        PatchClass(typeof(GarageSuspensionRefreshPatch));
+        PatchClass(typeof(ReporterDebugButtonsPatch));
+        PatchClass(typeof(CollisionWireframePostEffectsPatch));
         PatchClass(typeof(ChatEventsPatches));
         PatchClass(typeof(PlayerPropertiesPatches));
         PatchClass(typeof(LockedVehicleEntryPatches));
         PatchClass(typeof(ShadowFixPatches));
         PatchClass(typeof(RemoteLookPatches));
+        PatchClass(typeof(SyncXmlValidationPatches));
+        PatchClass(typeof(VehicleEntryObstacles));
+        PatchClass(typeof(ReleaseGameplayPatches));
+        PatchClass(typeof(LegacyMapLayoutPatches));
+        PatchClass(typeof(LegacyDisplayPatches));
+        PatchClass(typeof(LegacyReflectionAndGroundPatches));
+        PatchClass(typeof(RearSeatAuthorityPatch));
         PatchClass(typeof(SettingsMenuPatches));
+        PatchClass(typeof(ManagedSettingsScrollMetricsPatch));
+        PatchClass(typeof(PluginManagerMenuActivationPatch));
         PatchClass(typeof(SuppressReporterGesturePatch));
         PatchClass(typeof(KillChatPatches));
         PatchClass(typeof(CsPatches));
         PatchClass(typeof(CsServerPosePatches));
         PatchClass(typeof(CsKillZonePatches));
 
-        #if DEBUG
+        // Removed from compile
+        // To use, move classes from "Unused" folder
+        //PatchClass(typeof(RadialMenuPatches));
+        //PatchClass(typeof(CombatRaceAiPatches));
+        //PatchClass(typeof(CombatRacePatches));
+
+#if DEBUG
         if (LegacyCsDiagnostics.Enabled)
         {
             PatchClass(typeof(CsDiagnosticsPatches));

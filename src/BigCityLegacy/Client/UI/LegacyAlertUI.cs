@@ -12,14 +12,15 @@ internal sealed class LegacyAlertUI : MonoBehaviour
     private float hintUntil;
     private bool modalHidden;
     private GUIStyle textStyle;
+    private LegacyMarkdownLayout markdown;
+    private string markdownText;
     private readonly System.Collections.Generic.Queue<LegacyAlertMessage> dialogs = new System.Collections.Generic.Queue<LegacyAlertMessage>();
     internal static bool ModalVisible { get; private set; }
     private static bool Russian { get { return LegacyLocalizer.IsRussianLanguage; } }
     private void RefreshCursor()
     {
-        // Hints are passive overlays, including their fade-out; only modal windows own the cursor.
         bool visible = window != null && window.IsRendered;
-        ModalVisible = visible;
+        ModalVisible = visible && modal != null && modal.BlockInput;
         LegacyApiCursor.Set(GetInstanceID(),visible);
     }
     private static bool Accept(LegacyAlertMessage alert)
@@ -53,7 +54,7 @@ internal sealed class LegacyAlertUI : MonoBehaviour
             modal = alert; modalHidden = false;
             if (System.Math.Max(modal.Message.Length, (modal.MessageRu ?? "").Length) > 1000 && modal.Display == LegacyAlertDisplay.Small) modal.Display = LegacyAlertDisplay.Large;
             window = new LegacyUIWindow(alert.Caption(Russian), new Rect(100, 100, 540, 300),
-                new LegacyUIWindowOptions { ShowCloseButton = true, InputBlockMode = LegacyUIInputBlockMode.Window });
+                new LegacyUIWindowOptions { ShowCloseButton = true, InputBlockMode = alert.BlockInput ? LegacyUIInputBlockMode.Window : LegacyUIInputBlockMode.None });
             scroll = new LegacyUIScrollView(new Rect()) { ShowHorizontalScrollbar = false, Padding = 8f };
             RefreshCursor(); break;
         }
@@ -67,7 +68,7 @@ internal sealed class LegacyAlertUI : MonoBehaviour
     {
         Vector2 screen = LegacyUI.VirtualScreenSize / hintBox.Options.ScaleMultiplier;
         string body = hint.Text(Russian), title = hint.Caption(Russian);
-        float width = Mathf.Min(650f, screen.x - 24f);
+        float width = Mathf.Min(hint.HintWidth, screen.x - 24f);
         float titleHeight = string.IsNullOrEmpty(title) ? 0f : textStyle.CalcHeight(new GUIContent(title), Mathf.Max(1f,width-24f)) + 8f;
         float height = textStyle.CalcHeight(new GUIContent(body), Mathf.Max(1f,width-24f)) + 24f + titleHeight;
         height = Mathf.Min(screen.y*.65f,height);
@@ -101,11 +102,13 @@ internal sealed class LegacyAlertUI : MonoBehaviour
             {
                 float footer = modal.IsWelcome ? 66f : 38f;
                 Rect body = new Rect(area.x,area.y,area.width,Mathf.Max(10f,area.height-footer));
-                float required = textStyle.CalcHeight(new GUIContent(text),Mathf.Max(1f,body.width-32));
+                bool useMarkdown=modal.Markdown && modal.Display==LegacyAlertDisplay.Large;
+                if(useMarkdown && (markdown==null||markdownText!=text)) {markdownText=text;markdown=LegacyMarkdown.CreateLayout(text);}
+                float required = useMarkdown ? markdown.Measure(Mathf.Max(1f,body.width-32)) : textStyle.CalcHeight(new GUIContent(text),Mathf.Max(1f,body.width-32));
                 if (modal.Display == LegacyAlertDisplay.Large || required > body.height-20f)
                 {
                     scroll.ViewRect = body; scroll.ContentRect = new Rect(0,0,Mathf.Max(1f,body.width-18f),required+16f);
-                    scroll.Draw(content => GUI.Label(new Rect(content.x,content.y,content.width,required),text,textStyle));
+                    scroll.Draw(content => { if(useMarkdown)markdown.Draw(content);else GUI.Label(new Rect(content.x,content.y,content.width,required),text,textStyle); });
                 }
                 else { LegacyUI.HintBox(body,""); GUI.Label(new Rect(body.x+10,body.y+10,body.width-20,body.height-20),text,textStyle); }
                 if (modal.IsWelcome) WelcomeToggle(new Rect(area.x,area.yMax-60f,area.width,24f),modal,ref modalHidden);

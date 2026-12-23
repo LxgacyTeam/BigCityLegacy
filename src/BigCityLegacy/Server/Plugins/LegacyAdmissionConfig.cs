@@ -37,5 +37,10 @@ internal static class LegacyAdmissionConfig
         return File.ReadAllText(path, Encoding.UTF8);
     }
     private static LegacyPluginPolicy LoadPolicy() { return LegacyPluginPolicy.Parse(Read("-pluginsPolicy", "PluginsPolicy.json", LegacyPluginPolicy.DefaultText)); }
-    private static LegacyAlertsConfig LoadAlerts() { return LegacyAlertsConfig.Parse(Read("-alerts", "Alerts.toml", LegacyAlertsConfig.DefaultText)); }
+    private static LegacyAlertsConfig LoadAlerts()
+    {
+        var config=LegacyAlertsConfig.Parse(Read("-alerts", "Alerts.toml", LegacyAlertsConfig.DefaultText));
+        config.LoadMarkdown(Path.GetDirectoryName(LegacyHelpers.GetJsonPath("-alerts", "Alerts.toml")));
+        return config;
+    }
 }
